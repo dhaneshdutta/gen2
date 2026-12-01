@@ -25,5 +25,3 @@ to sync live changes from your system back into the repo:
 ```bash
 ./sync.sh
 ```
-
-put any private keys in `~/.config/secrets.env` (see `home/config/shell/secrets.env.example`).
