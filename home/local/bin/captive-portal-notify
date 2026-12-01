@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+
+# Portal URL (can be customized or passed as argument)
+PORTAL_URL="${1:-http://172.16.73.12:8090}"
+
+# Check connectivity via NetworkManager or HTTP check
+CONNECTIVITY=$(nmcli networking connectivity check 2>/dev/null)
+HTTP_CODE=$(curl --noproxy "*" -s -m 3 -o /dev/null -w "%{http_code}" http://detectportal.firefox.com/canonical.html 2>/dev/null)
+
+# Trigger if NM reports portal/limited OR if HTTP check fails / is redirected
+IS_PORTAL=0
+if [[ "$CONNECTIVITY" == "portal" || "$CONNECTIVITY" == "limited" ]]; then
+    IS_PORTAL=1
+elif [[ "$HTTP_CODE" != "200" && "$HTTP_CODE" != "204" ]]; then
+    IS_PORTAL=1
+fi
+
+# Allow --force to always show notification
+if [[ "$1" == "--force" ]]; then
+    IS_PORTAL=1
+    PORTAL_URL="http://172.16.73.12:8090"
+fi
+
+if [[ "$IS_PORTAL" -eq 1 ]]; then
+    ACTION=$(notify-send \
+        -u critical \
+        -t 30000 \
+        -a "Wi-Fi Login" \
+        -i "network-wireless" \
+        -A "open=Open in Helium" \
+        "Wi-Fi Login Required" \
+        "Click to open the sign-in page (${PORTAL_URL})")
+
+    if [[ "$ACTION" == "open" || "$ACTION" == "0" ]]; then
+        /home/dutta/.local/bin/helium "$PORTAL_URL" >/dev/null 2>&1 &
+    fi
+fi

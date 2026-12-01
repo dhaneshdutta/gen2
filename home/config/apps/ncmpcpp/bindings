@@ -1,0 +1,67 @@
+# =============================================================================
+# NCMPCPP KEY BINDINGS
+# =============================================================================
+
+# Jump back to Now Playing (Window 0)
+def_key "1"
+  run_external_command "tmux select-window -t 0"
+
+def_key "l"
+  run_external_command "tmux select-window -t 0"
+
+# Screen navigation inside ncmpcpp
+def_key "2"
+  show_playlist
+
+def_key "3"
+  show_browser
+
+def_key "4"
+  show_media_library
+
+def_key "5"
+  show_playlist_editor
+
+def_key "6"
+  show_tag_editor
+
+def_key "7"
+  show_outputs
+
+def_key "8"
+  show_visualizer
+
+def_key "="
+  show_clock
+
+# Playback controls
+def_key "p"
+  pause
+
+def_key "s"
+  stop
+
+def_key ">"
+  next
+
+def_key "<"
+  previous
+
+def_key "f"
+  seek_forward
+
+def_key "b"
+  seek_backward
+
+def_key "u"
+  update_database
+
+# Tab switcher
+def_key "tab"
+  next_screen
+
+def_key "shift-tab"
+  previous_screen
+
+def_key "q"
+  quit

@@ -1,0 +1,3 @@
+media-video/ffmpeg lame
+media-video/ffmpeg ssh
+net-libs/libssh sftp

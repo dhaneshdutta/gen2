@@ -1,0 +1,10 @@
+#!/bin/bash
+sleep 1
+# Boost AB13X volume to 125%
+for id in $(wpctl status 2>/dev/null | grep -i 'AB13X' | grep -oE '^[ │*]+[0-9]+' | grep -oE '[0-9]+'); do
+    wpctl set-volume --limit 1.5 "$id" 1.25 2>/dev/null || true
+done
+# Ensure Looking Glass and all playback stream inputs are at 100%
+pactl list short sink-inputs 2>/dev/null | awk '{print $1}' | while read -r sid; do
+    pactl set-sink-input-volume "$sid" 100% 2>/dev/null || true
+done

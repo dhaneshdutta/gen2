@@ -1,0 +1,19 @@
+[Desktop Entry]
+Name=Windows 11
+GenericName=Virtual Machine
+Comment=Launch Windows 11 Virtual Machine (Looking Glass / SPICE)
+Exec=/home/dutta/.local/bin/start-windows
+Icon=/home/dutta/.local/share/icons/windows11.svg
+Terminal=false
+Type=Application
+Categories=System;Emulator;Game;
+StartupNotify=true
+Actions=StopVM;RestartVM;
+
+[Desktop Action StopVM]
+Name=Shutdown Windows 11
+Exec=virsh shutdown win11
+
+[Desktop Action RestartVM]
+Name=Restart Windows 11
+Exec=virsh reboot win11

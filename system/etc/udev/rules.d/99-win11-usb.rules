@@ -1,0 +1,6 @@
+# Automated hotplug passthrough for Win11 VM
+# Matches USB device events only (not interfaces)
+ACTION=="add|remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="045e", ATTR{idProduct}=="028e", RUN+="/usr/local/bin/vm-usb-hotplug.py %E{ACTION} 045e 028e"
+ACTION=="add|remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="3537", ATTR{idProduct}=="1094", RUN+="/usr/local/bin/vm-usb-hotplug.py %E{ACTION} 3537 1094"
+ACTION=="add|remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2563", ATTR{idProduct}=="057a", RUN+="/usr/local/bin/vm-usb-hotplug.py %E{ACTION} 2563 057a"
+ACTION=="add|remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1c4f", ATTR{idProduct}=="0048", RUN+="/usr/local/bin/vm-usb-hotplug.py %E{ACTION} 1c4f 0048"

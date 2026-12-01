@@ -1,0 +1,24 @@
+<!-- 
+  NVIDIA RTX 4060 Mobile + Audio VFIO Passthrough Snippet
+  Devices: 0000:01:00.0 (RTX 4060 Mobile) [10de:28e0]
+           0000:01:00.1 (High Definition Audio) [10de:22be]
+  To use this in the future:
+  1. Remove /dev/dri/card1 from AQ_DRM_DEVICES in ~/.config/hypr/env.conf
+  2. Bind 10de:28e0 and 10de:22be to vfio-pci (via kernel cmdline vfio-pci.ids=10de:28e0,10de:22be)
+  3. Re-insert these hostdev blocks under <devices> in win11.xml
+  4. Use Looking Glass (IVSHMEM) to display the VM on the laptop screen
+-->
+    <hostdev mode="subsystem" type="pci" managed="yes">
+      <driver name="vfio"/>
+      <source>
+        <address domain="0x0000" bus="0x01" slot="0x00" function="0x0"/>
+      </source>
+      <address type="pci" domain="0x0000" bus="0x05" slot="0x00" function="0x0"/>
+    </hostdev>
+    <hostdev mode="subsystem" type="pci" managed="yes">
+      <driver name="vfio"/>
+      <source>
+        <address domain="0x0000" bus="0x01" slot="0x00" function="0x1"/>
+      </source>
+      <address type="pci" domain="0x0000" bus="0x06" slot="0x00" function="0x0"/>
+    </hostdev>

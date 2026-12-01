@@ -1,0 +1,3 @@
+media-video/pipewire sound-server pulseaudio echo-cancel extra ffmpeg loudness roc bluetooth gstreamer
+media-sound/pipewire-pulse
+media-sound/wireplumber

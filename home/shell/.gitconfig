@@ -1,0 +1,17 @@
+[user]
+	email = dhanesh1551@gmail.com
+	name = Dhanesh Dutta
+[safe]
+	directory = /opt/flutter
+[credential "https://github.com"]
+	helper = 
+	helper = !/usr/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !/usr/bin/gh auth git-credential
+[init]
+	defaultBranch = main
+[pull]
+	rebase = true
+[push]
+	autoSetupRemote = true

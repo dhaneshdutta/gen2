@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Ganache
+Comment=Personal Blockchain for Ethereum Development
+GenericName=Blockchain
+Exec=/home/dutta/.apps/ganache/ganache-2.7.1-linux-x86_64.AppImage --no-sandbox %U
+Icon=/home/dutta/.apps/ganache/Ganache.png
+Terminal=false
+Type=Application
+Categories=Development;X-Blockchain;
+StartupNotify=false
+StartupWMClass=Ganache

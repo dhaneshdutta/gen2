@@ -1,0 +1,18 @@
+[general]
+bars = 24
+bar_width = 1
+bar_spacing = 1
+
+[input]
+method = fifo
+source = /tmp/mpd.fifo
+
+[output]
+method = noncurses
+
+[color]
+gradient = 1
+gradient_count = 3
+gradient_color_1 = '#00ffff'
+gradient_color_2 = '#ffff00'
+gradient_color_3 = '#ff00ff'

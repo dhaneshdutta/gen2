@@ -1,0 +1,18 @@
+# Large packages that can exceed 16 GiB RAM during compilation use NVMe disk (/var/tmp/notmpfs)
+sys-devel/gcc notmpfs.conf
+llvm-core/llvm notmpfs.conf
+llvm-core/clang notmpfs.conf
+dev-lang/rust notmpfs.conf
+net-libs/webkit-gtk notmpfs.conf
+dev-qt/qtwebengine notmpfs.conf
+app-office/libreoffice notmpfs.conf
+www-client/librewolf notmpfs.conf
+www-client/firefox notmpfs.conf
+www-client/chromium notmpfs.conf
+sci-ml/ollama notmpfs.conf
+sci-misc/llama-cpp notmpfs.conf
+sys-kernel/gentoo-kernel notmpfs.conf
+sys-kernel/cachyos-sources notmpfs.conf
+games-emulation/rpcs3 notmpfs.conf
+games-emulation/pcsx2 notmpfs.conf
+net-im/telegram-desktop lowmem.conf

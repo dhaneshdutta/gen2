@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# =============================================================================
+# NCMPCPP Wrapper
+# Launches the split Now Playing layout (Lyrics Left, Album Art Right)
+# =============================================================================
+
+# If arguments were passed or already running inside tmux, launch pure ncmpcpp binary
+if [ "$#" -gt 0 ] || [ -n "$TMUX" ]; then
+    exec /usr/bin/ncmpcpp "$@"
+fi
+
+# Otherwise launch the split Now Playing layout
+exec "${HOME}/.config/ncmpcpp/nowplaying.sh"

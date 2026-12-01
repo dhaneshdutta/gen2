@@ -1,0 +1,28 @@
+# Runtime, caches, logs, pids
+*.log
+*.pid
+*.tmp
+*.bak
+*.bak*
+*.old
+__pycache__/
+*.pyc
+.cache/
+
+# Virtual environments & dependencies
+.venv/
+venv/
+node_modules/
+
+# Secrets & private credentials
+secrets.env
+.credentials.yaml
+*.key
+*.pem
+*.p12
+
+# Large non-config assets
+home/config/quickshell/shell/Assets/Screenshots/
+home/config/win11/samba/
+home/config/win11/shared/
+home/config/win11/*.dat

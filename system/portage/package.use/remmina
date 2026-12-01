@@ -1,0 +1,2 @@
+# Remmina Remote Desktop Client USE flags
+net-misc/remmina rdp vnc gvnc ssh spice zeroconf

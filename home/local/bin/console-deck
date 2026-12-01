@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Console Deck - Native Noctalia / dshell Big Picture Dashboard
+# =============================================================================
+set -euo pipefail
+
+# Ensure controller bridge daemon is running for gamepad navigation & TV mode
+if ! pgrep -f "controller-bridge.py" >/dev/null 2>&1; then
+    python3 "$HOME/.config/console-deck/controller-bridge.py" >/dev/null 2>&1 &
+fi
+
+ACTION="${1:-toggle}"
+
+case "$ACTION" in
+    open)
+        dshell msg bar-hide >/dev/null 2>&1 || true
+        exec dshell msg panel-open custom/console:deck
+        ;;
+    close)
+        dshell msg panel-close custom/console:deck >/dev/null 2>&1 || true
+        exec dshell msg bar-show >/dev/null 2>&1 || true
+        ;;
+    toggle|*)
+        status=$(dshell msg status 2>/dev/null || echo "{}")
+        if echo "$status" | grep -q '"activePanelId": "custom/console:deck"'; then
+            dshell msg panel-close custom/console:deck >/dev/null 2>&1 || true
+            exec dshell msg bar-show >/dev/null 2>&1 || true
+        else
+            dshell msg bar-hide >/dev/null 2>&1 || true
+            exec dshell msg panel-open custom/console:deck
+        fi
+        ;;
+esac

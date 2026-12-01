@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Launch ncmpcpp with a dedicated live album art sidebar in Kitty
+set -euo pipefail
+
+if [ -n "${KITTY_WINDOW_ID:-}" ]; then
+    # Already inside Kitty, launch art pane as vertical split
+    kitty @ launch --location=vsplit --cwd=current ~/.config/ncmpcpp/art_pane.sh
+    exec ncmpcpp
+else
+    # Launch new Kitty window running ncmpcpp
+    exec kitty --title="ncmpcpp" -e ncmpcpp
+fi

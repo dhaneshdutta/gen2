@@ -1,0 +1,2 @@
+# MPD audio and format support
+media-sound/mpd pipewire alsa pulseaudio ffmpeg flac opus vorbis id3tag inotify io-uring curl bzip2 zlib icu mad mpg123 libsoxr sndfile wavpack

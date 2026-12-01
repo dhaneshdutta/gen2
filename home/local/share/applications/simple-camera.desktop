@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Camera
+Comment=Simple camera app
+Exec=/home/dutta/.local/bin/simple-camera
+Icon=camera-web
+Terminal=false
+Type=Application
+Categories=Graphics;Photography;
+Keywords=camera;webcam;photo;capture;
+StartupNotify=true

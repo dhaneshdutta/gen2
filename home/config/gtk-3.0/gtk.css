@@ -1,0 +1,395 @@
+/* =============================================================================
+ * NOCTALIA QUICKSHELL GTK 3 THEME
+ * Matched to Quickshell Noctalia shapes, soft radii, and matte monochromatic dark palette
+ * ============================================================================= */
+
+@define-color bg_color #111111;
+@define-color fg_color #e2e2e2;
+@define-color text_color #ffffff;
+@define-color text_muted #828282;
+@define-color surface_color #141414;
+@define-color surface_variant #181818;
+@define-color border_color #282828;
+@define-color border_hover #3c3c3c;
+@define-color hover_color #252525;
+@define-color active_color #323232;
+@define-color selected_bg_color #363636;
+@define-color selected_fg_color #ffffff;
+@define-color accent_color #aaaaaa;
+
+* {
+    -gtk-secondary-caret-color: #ffffff;
+    outline: none;
+}
+
+/* -----------------------------------------------------------------------------
+ * Windows, Surfaces & Backgrounds
+ * -------------------------------------------------------------------------- */
+window,
+.background {
+    background-color: @bg_color;
+    color: @fg_color;
+}
+
+window.csd,
+window.csd.popup,
+dialog.csd {
+    border-radius: 14px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* -----------------------------------------------------------------------------
+ * Headerbars & Titlebars
+ * -------------------------------------------------------------------------- */
+headerbar {
+    background-color: @surface_color;
+    color: @text_color;
+    border: none;
+    border-bottom: 1px solid @border_color;
+    box-shadow: none;
+    min-height: 38px;
+    padding: 4px 8px;
+    border-radius: 14px 14px 0 0;
+}
+
+headerbar:backdrop {
+    background-color: @bg_color;
+    border-bottom-color: #1f1f1f;
+}
+
+headerbar title,
+headerbar .title {
+    color: @text_color;
+    font-weight: 600;
+}
+
+headerbar subtitle,
+headerbar .subtitle {
+    color: @text_muted;
+    font-size: smaller;
+}
+
+/* -----------------------------------------------------------------------------
+ * Buttons
+ * -------------------------------------------------------------------------- */
+button,
+.button {
+    background-color: @surface_variant;
+    color: @fg_color;
+    border: 1px solid @border_color;
+    border-radius: 10px;
+    padding: 6px 12px;
+    min-height: 24px;
+    box-shadow: none;
+    transition: all 120ms cubic-bezier(0.16, 0.9, 0.23, 1.0);
+}
+
+button:hover,
+.button:hover {
+    background-color: @hover_color;
+    color: @text_color;
+    border-color: @border_hover;
+}
+
+button:active,
+button:checked,
+.button:active,
+.button:checked {
+    background-color: @active_color;
+    color: @text_color;
+    border-color: #4a4a4a;
+}
+
+button:disabled,
+.button:disabled {
+    background-color: #141414;
+    color: #555555;
+    border-color: #202020;
+}
+
+/* Headerbar buttons */
+headerbar button {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 4px 8px;
+}
+
+headerbar button:hover {
+    background-color: @hover_color;
+    border-color: @border_color;
+}
+
+headerbar button:active,
+headerbar button:checked {
+    background-color: @active_color;
+    border-color: #404040;
+}
+
+/* -----------------------------------------------------------------------------
+ * Inputs & Entries
+ * -------------------------------------------------------------------------- */
+entry {
+    background-color: @surface_variant;
+    color: @text_color;
+    border: 1px solid @border_color;
+    border-radius: 12px;
+    padding: 6px 12px;
+    min-height: 26px;
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+entry:focus {
+    background-color: #1d1d1d;
+    border-color: #555555;
+    box-shadow: 0 0 0 1px #555555;
+}
+
+entry:disabled {
+    background-color: #131313;
+    color: #555555;
+    border-color: #1e1e1e;
+}
+
+/* -----------------------------------------------------------------------------
+ * Menus & Popovers (Context menus, dropdowns, tray menus)
+ * -------------------------------------------------------------------------- */
+menu,
+.menu,
+.context-menu,
+popover,
+popover.background {
+    background-color: @surface_color;
+    color: @fg_color;
+    border: 1px solid @border_color;
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+menuitem,
+.menuitem {
+    background-color: transparent;
+    color: @fg_color;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: none;
+    margin: 2px 0;
+    transition: background-color 100ms ease, color 100ms ease;
+}
+
+menuitem:hover,
+menuitem:selected,
+.menuitem:hover,
+.menuitem:selected {
+    background-color: @hover_color;
+    color: @text_color;
+}
+
+menuitem:disabled {
+    color: #555555;
+}
+
+separator,
+separator.horizontal {
+    background-color: @border_color;
+    min-height: 1px;
+    margin: 4px 6px;
+}
+
+/* -----------------------------------------------------------------------------
+ * Lists, Views & Trees
+ * -------------------------------------------------------------------------- */
+treeview,
+.view,
+list,
+listview {
+    background-color: @bg_color;
+    color: @fg_color;
+}
+
+treeview:selected,
+list row:selected,
+row:selected {
+    background-color: @selected_bg_color;
+    color: @selected_fg_color;
+    border-radius: 8px;
+}
+
+row {
+    padding: 4px 8px;
+    border-radius: 8px;
+    transition: background-color 100ms ease;
+}
+
+row:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* -----------------------------------------------------------------------------
+ * Notebooks & Tabs
+ * -------------------------------------------------------------------------- */
+notebook {
+    background-color: @bg_color;
+}
+
+notebook > header {
+    background-color: @surface_color;
+    border-bottom: 1px solid @border_color;
+    padding: 2px;
+}
+
+notebook > header tab {
+    background-color: transparent;
+    color: @text_muted;
+    border: 1px solid transparent;
+    border-radius: 10px 10px 0 0;
+    padding: 6px 16px;
+    margin: 2px;
+    transition: all 120ms ease;
+}
+
+notebook > header tab:hover {
+    background-color: @hover_color;
+    color: @text_color;
+}
+
+notebook > header tab:checked {
+    background-color: @bg_color;
+    color: @text_color;
+    border: 1px solid @border_color;
+    border-bottom-color: @bg_color;
+}
+
+/* -----------------------------------------------------------------------------
+ * Sliders, Ranges, Switches & Toggles
+ * -------------------------------------------------------------------------- */
+switch {
+    background-color: #242424;
+    border-radius: 9999px;
+    border: 1px solid @border_color;
+    transition: background-color 150ms ease;
+}
+
+switch:checked {
+    background-color: @selected_bg_color;
+    border-color: #4a4a4a;
+}
+
+switch slider {
+    background-color: @text_color;
+    border-radius: 9999px;
+    margin: 2px;
+    min-width: 18px;
+    min-height: 18px;
+}
+
+scale trough {
+    background-color: #222222;
+    border-radius: 9999px;
+    border: 1px solid @border_color;
+    min-height: 6px;
+}
+
+scale highlight {
+    background-color: @accent_color;
+    border-radius: 9999px;
+}
+
+scale slider {
+    background-color: @text_color;
+    border-radius: 9999px;
+    min-width: 16px;
+    min-height: 16px;
+    border: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+/* -----------------------------------------------------------------------------
+ * Scrollbars
+ * -------------------------------------------------------------------------- */
+scrollbar {
+    background-color: transparent;
+    border: none;
+}
+
+scrollbar slider {
+    background-color: #2e2e2e;
+    border-radius: 9999px;
+    min-width: 6px;
+    min-height: 6px;
+    margin: 3px;
+    transition: background-color 150ms ease, min-width 150ms ease;
+}
+
+scrollbar slider:hover {
+    background-color: #444444;
+    min-width: 8px;
+}
+
+scrollbar slider:active {
+    background-color: #555555;
+}
+
+/* -----------------------------------------------------------------------------
+ * Checkboxes & Radios
+ * -------------------------------------------------------------------------- */
+check {
+    border-radius: 6px;
+    background-color: @surface_variant;
+    border: 1px solid @border_color;
+    min-width: 16px;
+    min-height: 16px;
+}
+
+check:checked {
+    background-color: @selected_bg_color;
+    border-color: #4a4a4a;
+}
+
+radio {
+    border-radius: 9999px;
+    background-color: @surface_variant;
+    border: 1px solid @border_color;
+    min-width: 16px;
+    min-height: 16px;
+}
+
+radio:checked {
+    background-color: @selected_bg_color;
+    border-color: #4a4a4a;
+}
+
+/* -----------------------------------------------------------------------------
+ * Tooltips & Notifications
+ * -------------------------------------------------------------------------- */
+tooltip,
+tooltip.background {
+    background-color: @surface_color;
+    color: @text_color;
+    border: 1px solid @border_color;
+    border-radius: 10px;
+    padding: 6px 10px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.notification,
+#notification-bubble {
+    background-color: @surface_color;
+    color: @fg_color;
+    border: 1px solid @border_color;
+    border-radius: 14px;
+    padding: 12px 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.notification-title,
+#notification-bubble label.heading {
+    font-weight: 600;
+    color: @text_color;
+}
+
+.notification-body,
+#notification-bubble label.body {
+    color: @text_muted;
+}

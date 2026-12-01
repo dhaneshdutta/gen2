@@ -1,0 +1,35 @@
+#!/bin/bash
+# ==============================================================================
+# X11 SCREENSHOT UTILITY (maim + xclip)
+# ==============================================================================
+
+DIR="$HOME/pix/sshots"
+mkdir -p "$DIR"
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+FILE="$DIR/screenshot_${TIMESTAMP}.png"
+
+case "$1" in
+    select|area)
+        # Select an area or window
+        maim -s "$FILE"
+        ;;
+    window)
+        # Active window
+        WINDOW_ID=$(xprop -root _NET_ACTIVE_WINDOW 2>/dev/null | awk -F'# ' '{print $2}')
+        if [ -n "$WINDOW_ID" ] && [ "$WINDOW_ID" != "0x0" ]; then
+            maim -i "$WINDOW_ID" "$FILE"
+        else
+            maim -s "$FILE"
+        fi
+        ;;
+    full|*)
+        # Fullscreen
+        maim "$FILE"
+        ;;
+esac
+
+# If screenshot was captured successfully
+if [ -f "$FILE" ]; then
+    xclip -selection clipboard -t image/png -i "$FILE"
+    notify-send -i "$FILE" "Screenshot Taken" "Saved to $(basename "$FILE") & copied to clipboard"
+fi

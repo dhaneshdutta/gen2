@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Force NVIDIA Dedicated GPU (RTX 4060) and optimal Linux windowing drivers
+export __NV_PRIME_RENDER_OFFLOAD=1
+export __GLX_VENDOR_LIBRARY_NAME=nvidia
+export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_icd.json
+export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/nvidia_icd.json
+export QT_QPA_PLATFORM=xcb
+export SDL_VIDEODRIVER=x11
+
+exec /home/dutta/.apps/pcsx2/PCSX2.AppImage "$@"

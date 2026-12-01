@@ -1,0 +1,35 @@
+#!/bin/sh
+exec tail -n +3 $0
+# This file provides an easy way to add custom menu entries.  Simply type the
+# menu entries you want to add after this comment.  Be careful not to change
+# the 'exec tail' line above.
+
+menuentry "Gentoo GNU/Linux (CachyOS 7.2.11)" --class gentoo --class gnu-linux --class gnu --class os {
+	load_video
+	if [ "x$grub_platform" = xefi ]; then
+		set gfxpayload=keep
+	fi
+	insmod gzio
+	insmod part_gpt
+	insmod ext2
+	search --no-floppy --fs-uuid --set=root 0441eca4-1832-403e-90a7-f3feeb7a6648
+	echo	"Loading Linux 7.2.11-cachyos ..."
+	linux	/boot/vmlinuz-7.2.11-cachyos root=UUID=0441eca4-1832-403e-90a7-f3feeb7a6648 ro clearcpuid=umip usbcore.quirks=045e:028e:rkg video=simplefb:off initcall_blacklist=simpledrm_platform_driver_init
+	echo	"Loading initial ramdisk ..."
+	initrd	/boot/initramfs-7.2.11-cachyos.img
+}
+
+menuentry "Gentoo GNU/Linux (VFIO Passthrough - Windows 11 Gaming VM)" --class gentoo --class gnu-linux --class gnu --class os {
+	load_video
+	if [ "x$grub_platform" = xefi ]; then
+		set gfxpayload=keep
+	fi
+	insmod gzio
+	insmod part_gpt
+	insmod ext2
+	search --no-floppy --fs-uuid --set=root 0441eca4-1832-403e-90a7-f3feeb7a6648
+	echo	"Loading Linux 7.2.11-cachyos with VFIO GPU Passthrough..."
+	linux	/boot/vmlinuz-7.2.11-cachyos root=UUID=0441eca4-1832-403e-90a7-f3feeb7a6648 ro clearcpuid=umip usbcore.quirks=045e:028e:rkg vfio_passthrough=1 intel_iommu=on iommu=pt rd.driver.pre=vfio_pci,vfio-pci vfio-pci.ids=10de:28e0,10de:22be vfio_pci.ids=10de:28e0,10de:22be video=simplefb:off initcall_blacklist=simpledrm_platform_driver_init
+	echo	"Loading initial ramdisk ..."
+	initrd	/boot/initramfs-7.2.11-cachyos.img
+}

@@ -1,0 +1,31 @@
+# Copyright 1999-2026 Gentoo Authors
+# Distributed under the terms of the GNU General Public License v2
+
+GRUB_DISTRIBUTOR="Gentoo"
+
+# Default menu entry (0 is Gentoo GNU/Linux (CachyOS 7.2.9))
+GRUB_DEFAULT=0
+
+# Timeout in seconds
+GRUB_TIMEOUT=5
+
+# Append parameters to the linux kernel command line for non-recovery entries
+GRUB_CMDLINE_LINUX_DEFAULT="clearcpuid=umip usbcore.quirks=045e:028e:rkg video=simplefb:off initcall_blacklist=simpledrm_platform_driver_init"
+
+# Background image used on graphical terminal
+GRUB_BACKGROUND="/boot/grub/gentoo.png"
+
+# Comment if you don't want GRUB to pass "root=PARTUUID=xxx" parameter to kernel
+GRUB_DISABLE_LINUX_PARTUUID=false
+
+# Disable recovery mode entry
+GRUB_DISABLE_RECOVERY=true
+
+# Disable submenu - put choices on the top-level menu
+GRUB_DISABLE_SUBMENU=y
+
+# Disable EFI BootNext entries
+GRUB_DISABLE_BOOTNEXT=true
+
+# Disable OS Prober
+GRUB_DISABLE_OS_PROBER=true

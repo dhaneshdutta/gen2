@@ -1,0 +1,10 @@
+Available repositories:
+  [140] fordfrog * (https://cgit.gentoo.org/dev/fordfrog.git/)
+  [150] gentoo * (https://gentoo.org/)
+  [158] gentoo-zh * (https://github.com/gentoo-zh/overlay)
+  [171] guru * (https://wiki.gentoo.org/wiki/Project:GURU)
+  [189] hyproverlay * (https://codeberg.org/hyproverlay/hyproverlay)
+  [229] librewolf * (https://librewolf.net/)
+  [300] pentoo * (http://www.pentoo.ch)
+  [387] steam-overlay * (https://github.com/anyc/steam-overlay)
+  [415] tomoshibi-overlay * (https://github.com/tht2005/tomoshibi-overlay)

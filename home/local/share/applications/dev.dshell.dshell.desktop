@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=dshell
+Comment=A sleek, customizable desktop shell crafted for Wayland.
+Exec=dshell --daemon
+Icon=dshell
+Terminal=false
+Categories=Settings;DesktopSettings;
+StartupNotify=false
+Actions=Settings;
+Keywords=desktop;shell;wayland;dshell;
+
+[Desktop Action Settings]
+Name=Open Settings
+Exec=sh -c "dshell msg settings-open || { dshell --daemon && dshell msg settings-open; }"

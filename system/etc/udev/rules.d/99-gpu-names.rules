@@ -1,0 +1,6 @@
+
+ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNELS=="0000:00:02.0", SYMLINK+="dri/by-name/igpu"
+ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNELS=="0000:01:00.0", SYMLINK+="dri/by-name/dgpu"
+ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="renderD[0-9]*", KERNELS=="0000:00:02.0", SYMLINK+="dri/by-name/igpu-render"
+ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="renderD[0-9]*", KERNELS=="0000:01:00.0", SYMLINK+="dri/by-name/dgpu-render"
+

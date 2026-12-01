@@ -1,0 +1,319 @@
+/* =============================================================================
+ * NOCTALIA QUICKSHELL GTK 4 / LIBADWAITA THEME
+ * Matched to Quickshell Noctalia shapes, soft radii, and matte monochromatic dark palette
+ * ============================================================================= */
+
+/* Libadwaita Palette Mapping */
+@define-color window_bg_color #111111;
+@define-color window_fg_color #e2e2e2;
+@define-color view_bg_color #111111;
+@define-color view_fg_color #e2e2e2;
+@define-color headerbar_bg_color #161616;
+@define-color headerbar_fg_color #ffffff;
+@define-color headerbar_border_color #282828;
+@define-color headerbar_backdrop_color #131313;
+@define-color card_bg_color #181818;
+@define-color card_fg_color #e2e2e2;
+@define-color card_border_color #282828;
+@define-color popover_bg_color #161616;
+@define-color popover_fg_color #e2e2e2;
+@define-color dialog_bg_color #141414;
+@define-color dialog_fg_color #e2e2e2;
+@define-color sidebar_bg_color #141414;
+@define-color sidebar_fg_color #e2e2e2;
+@define-color secondary_sidebar_bg_color #161616;
+@define-color secondary_sidebar_fg_color #e2e2e2;
+@define-color accent_color #aaaaaa;
+@define-color accent_bg_color #383838;
+@define-color accent_fg_color #ffffff;
+@define-color destructive_color #e06c75;
+@define-color destructive_bg_color #e06c75;
+@define-color destructive_fg_color #ffffff;
+@define-color shade_color rgba(0, 0, 0, 0.45);
+@define-color scrollbar_outline_color rgba(0, 0, 0, 0.5);
+
+* {
+    outline: none;
+}
+
+/* -----------------------------------------------------------------------------
+ * Windows, Dialogs & Surfaces
+ * -------------------------------------------------------------------------- */
+window,
+dialog,
+.background {
+    background-color: @window_bg_color;
+    color: @window_fg_color;
+}
+
+window.csd,
+dialog.csd {
+    border-radius: 14px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* -----------------------------------------------------------------------------
+ * Headerbars & Window Titlebars
+ * -------------------------------------------------------------------------- */
+headerbar {
+    background-color: @headerbar_bg_color;
+    color: @headerbar_fg_color;
+    border: none;
+    border-bottom: 1px solid @headerbar_border_color;
+    box-shadow: none;
+    min-height: 42px;
+    padding: 4px 8px;
+    border-radius: 14px 14px 0 0;
+}
+
+headerbar:backdrop {
+    background-color: @headerbar_backdrop_color;
+    border-bottom-color: #1f1f1f;
+}
+
+headerbar .title {
+    color: @headerbar_fg_color;
+    font-weight: 600;
+}
+
+headerbar .subtitle {
+    color: #828282;
+    font-size: smaller;
+}
+
+/* -----------------------------------------------------------------------------
+ * Buttons
+ * -------------------------------------------------------------------------- */
+button {
+    background-color: @card_bg_color;
+    color: @window_fg_color;
+    border: 1px solid @card_border_color;
+    border-radius: 10px;
+    padding: 6px 12px;
+    min-height: 26px;
+    box-shadow: none;
+    transition: all 120ms cubic-bezier(0.16, 0.9, 0.23, 1.0);
+}
+
+button:hover {
+    background-color: #252525;
+    color: #ffffff;
+    border-color: #3c3c3c;
+}
+
+button:active,
+button:checked {
+    background-color: @accent_bg_color;
+    color: #ffffff;
+    border-color: #4a4a4a;
+}
+
+button.flat {
+    background-color: transparent;
+    border-color: transparent;
+}
+
+button.flat:hover {
+    background-color: #252525;
+    border-color: @headerbar_border_color;
+}
+
+button.flat:active,
+button.flat:checked {
+    background-color: @accent_bg_color;
+}
+
+/* -----------------------------------------------------------------------------
+ * Text Entries & Search Bars
+ * -------------------------------------------------------------------------- */
+entry,
+searchbar entry {
+    background-color: @card_bg_color;
+    color: #ffffff;
+    border: 1px solid @headerbar_border_color;
+    border-radius: 12px;
+    padding: 6px 12px;
+    min-height: 28px;
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+entry:focus,
+searchbar entry:focus {
+    background-color: #1d1d1d;
+    border-color: #555555;
+    box-shadow: 0 0 0 1px #555555;
+}
+
+/* -----------------------------------------------------------------------------
+ * Popovers & Dropdown Menus
+ * -------------------------------------------------------------------------- */
+popover > contents {
+    background-color: @popover_bg_color;
+    color: @popover_fg_color;
+    border: 1px solid @headerbar_border_color;
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+popover modelbutton,
+popover .view button {
+    background-color: transparent;
+    border: none;
+    border-radius: 8px;
+    padding: 6px 12px;
+    margin: 2px 0;
+    transition: background-color 100ms ease, color 100ms ease;
+}
+
+popover modelbutton:hover,
+popover .view button:hover {
+    background-color: #252525;
+    color: #ffffff;
+}
+
+popover separator {
+    background-color: @headerbar_border_color;
+    margin: 4px 6px;
+}
+
+/* -----------------------------------------------------------------------------
+ * Cards, Lists & Preferences
+ * -------------------------------------------------------------------------- */
+card,
+.card {
+    background-color: @card_bg_color;
+    border: 1px solid @card_border_color;
+    border-radius: 14px;
+    box-shadow: none;
+}
+
+list,
+listview {
+    background-color: @window_bg_color;
+}
+
+list > row {
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin: 2px 4px;
+    transition: background-color 100ms ease;
+}
+
+list > row:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+list > row:selected {
+    background-color: @accent_bg_color;
+    color: #ffffff;
+}
+
+/* -----------------------------------------------------------------------------
+ * Switches, Sliders & Ranges
+ * -------------------------------------------------------------------------- */
+switch {
+    background-color: #242424;
+    border-radius: 9999px;
+    border: 1px solid @headerbar_border_color;
+    transition: background-color 150ms ease;
+}
+
+switch:checked {
+    background-color: @accent_bg_color;
+    border-color: #4a4a4a;
+}
+
+switch slider {
+    background-color: #ffffff;
+    border-radius: 9999px;
+    margin: 2px;
+    min-width: 18px;
+    min-height: 18px;
+}
+
+scale trough {
+    background-color: #222222;
+    border-radius: 9999px;
+    border: 1px solid @headerbar_border_color;
+    min-height: 6px;
+}
+
+scale highlight {
+    background-color: @accent_color;
+    border-radius: 9999px;
+}
+
+scale slider {
+    background-color: #ffffff;
+    border-radius: 9999px;
+    min-width: 16px;
+    min-height: 16px;
+    border: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+/* -----------------------------------------------------------------------------
+ * Scrollbars
+ * -------------------------------------------------------------------------- */
+scrollbar {
+    background-color: transparent;
+    border: none;
+}
+
+scrollbar slider {
+    background-color: #2e2e2e;
+    border-radius: 9999px;
+    min-width: 6px;
+    min-height: 6px;
+    margin: 3px;
+    transition: background-color 150ms ease, min-width 150ms ease;
+}
+
+scrollbar slider:hover {
+    background-color: #444444;
+    min-width: 8px;
+}
+
+scrollbar slider:active {
+    background-color: #555555;
+}
+
+/* -----------------------------------------------------------------------------
+ * Tabs & Sidebars
+ * -------------------------------------------------------------------------- */
+tabbar,
+tabbox {
+    background-color: @headerbar_bg_color;
+}
+
+tab {
+    background-color: transparent;
+    color: #828282;
+    border-radius: 10px 10px 0 0;
+    padding: 6px 14px;
+    transition: all 120ms ease;
+}
+
+tab:hover {
+    background-color: #252525;
+    color: #ffffff;
+}
+
+tab:checked {
+    background-color: @window_bg_color;
+    color: #ffffff;
+    border-bottom: 2px solid @accent_color;
+}
+
+/* -----------------------------------------------------------------------------
+ * Tooltips
+ * -------------------------------------------------------------------------- */
+tooltip {
+    background-color: @popover_bg_color;
+    color: #ffffff;
+    border: 1px solid @headerbar_border_color;
+    border-radius: 10px;
+    padding: 6px 10px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}

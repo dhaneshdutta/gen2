@@ -1,0 +1,2 @@
+# Prevent third-party overlay gentoo-zh from hijacking official telegram-desktop
+net-im/telegram-desktop::gentoo-zh

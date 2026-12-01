@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Console Deck
+Comment=10-Foot Big Picture Console Dashboard
+Exec=/home/dutta/.local/bin/console-deck toggle
+Icon=input-gaming
+Terminal=false
+Type=Application
+Categories=Game;AudioVideo;
+StartupWMClass=console-deck

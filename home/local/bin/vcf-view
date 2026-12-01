@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""
+vcf-view: A fast, clean CLI viewer for vCard (.vcf) files.
+Zero external dependencies (uses standard library).
+"""
+import sys
+import os
+import argparse
+import quopri
+import shutil
+import subprocess
+from collections import defaultdict
+from pathlib import Path
+
+# ANSI colors
+BLUE = "\033[1;34m"
+CYAN = "\033[36m"
+GREEN = "\033[32m"
+YELLOW = "\033[33m"
+BOLD = "\033[1m"
+DIM = "\033[2m"
+RESET = "\033[0m"
+
+def decode_qp(val):
+    if not val: return ""
+    try:
+        return quopri.decodestring(val.encode('latin1')).decode('utf-8')
+    except Exception:
+        try:
+            return quopri.decodestring(val.encode('utf-8')).decode('utf-8')
+        except Exception:
+            return val
+
+def normalize_phone(raw):
+    if not raw: return ""
+    import re
+    cleaned = re.sub(r'[\s\-\(\)\.]', '', raw.strip())
+    if cleaned.startswith('+'):
+        digits = re.sub(r'\D', '', cleaned)
+        return f"+{digits}"
+    digits = re.sub(r'\D', '', cleaned)
+    if len(digits) == 10:
+        return f"+91{digits}"
+    elif len(digits) == 11 and digits.startswith('0'):
+        return f"+91{digits[1:]}"
+    elif len(digits) == 12 and digits.startswith('91'):
+        return f"+{digits}"
+    else:
+        return f"+91{digits}"
+
+def parse_vcf(file_path):
+    with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+        raw_cards = f.read().split('BEGIN:VCARD')[1:]
+
+    contacts_by_name = defaultdict(lambda: {
+        'name': '',
+        'phones': [],
+        'emails': [],
+        'orgs': set(),
+        'count': 0
+    })
+
+    for card in raw_cards:
+        fn = ""
+        n_first = ""
+        phones = []
+        emails = []
+        org = ""
+        for line in card.strip().splitlines():
+            line = line.strip()
+            if not line or line == 'END:VCARD' or ':' not in line:
+                continue
+            key_part, val = line.split(':', 1)
+            key_tokens = [tok.strip().upper() for tok in key_part.split(';')]
+            tag = key_tokens[0]
+            
+            is_qp = any('QUOTED-PRINTABLE' in tok for tok in key_tokens)
+            val_decoded = decode_qp(val).strip() if is_qp else val.strip()
+
+            if tag == 'FN':
+                fn = val_decoded
+            elif tag == 'N':
+                parts = val_decoded.split(';')
+                n_first = parts[1] if len(parts) > 1 else ""
+            elif tag == 'TEL':
+                tel_types = [t for t in key_tokens[1:] if t not in ('PREF', 'VOICE') and not t.startswith('CHARSET') and not t.startswith('ENCODING') and not t.startswith('TYPE=')]
+                # Also check TYPE=
+                for t in key_tokens[1:]:
+                    if t.startswith('TYPE='):
+                        tel_types.append(t.split('=', 1)[1])
+                tel_type_str = "/".join(tel_types) if tel_types else "CELL"
+                phones.append({'type': tel_type_str, 'number': normalize_phone(val_decoded)})
+            elif tag == 'EMAIL':
+                emails.append(val_decoded)
+            elif tag == 'ORG':
+                org = val_decoded
+
+        if not fn:
+            fn = n_first or "Unnamed Contact"
+
+        if fn.strip().lower() == "rasha":
+            fn = "Rashaaaaaaaaaa💖"
+
+        data = contacts_by_name[fn]
+        data['name'] = fn
+        data['count'] += 1
+        for p in phones:
+            if not any(existing['number'] == p['number'] for existing in data['phones']):
+                data['phones'].append(p)
+        for e in emails:
+            if e not in data['emails']:
+                data['emails'].append(e)
+        if org:
+            data['orgs'].add(org)
+
+    contact_list = []
+    for name, data in contacts_by_name.items():
+        contact_list.append({
+            'name': name,
+            'phones': data['phones'],
+            'emails': data['emails'],
+            'org': "; ".join(sorted(list(data['orgs']))),
+            'count': data['count'],
+            'has_phone': len(data['phones']) > 0
+        })
+
+    contact_list.sort(key=lambda x: x['name'].lower())
+    return contact_list
+
+def main():
+    parser = argparse.ArgumentParser(description="Clean, fast CLI viewer for .vcf (vCard) files.")
+    parser.add_argument("file", nargs="?", default=None, help="Path to .vcf file (defaults to contacts_phone_only.vcf in ~/downloads)")
+    parser.add_argument("-s", "--search", help="Search by name, phone, or organization", default="")
+    parser.add_argument("-a", "--all", action="store_true", help="Include contacts without phone numbers")
+    parser.add_argument("-i", "--interactive", action="store_true", help="Launch interactive fuzzy search (requires fzf)")
+    
+    args = parser.parse_args()
+
+    vcf_path = args.file
+    if not vcf_path:
+        default_candidate = Path.home() / "downloads" / "contacts_phone_only.vcf"
+        fallback_candidate = Path.home() / "downloads" / "contactsnew.vcf"
+        if default_candidate.exists():
+            vcf_path = default_candidate
+        elif fallback_candidate.exists():
+            vcf_path = fallback_candidate
+        else:
+            print("Error: No VCF file specified and no default found in ~/downloads.")
+            sys.exit(1)
+    else:
+        vcf_path = Path(vcf_path)
+        if not vcf_path.exists():
+            print(f"Error: File not found: {vcf_path}")
+            sys.exit(1)
+
+    contacts = parse_vcf(vcf_path)
+
+    # Filter by phone unless --all is set
+    if not args.all:
+        contacts = [c for c in contacts if c['has_phone']]
+
+    # Search filter
+    if args.search:
+        q = args.search.lower()
+        contacts = [
+            c for c in contacts
+            if q in c['name'].lower()
+            or any(q in p['number'].lower() for p in c['phones'])
+            or q in c['org'].lower()
+        ]
+
+    # Interactive mode with fzf
+    if args.interactive:
+        if shutil.which("fzf"):
+            lines = [f"{i+1:3d} | {c['name']:<25} | {'; '.join(p['number'] for p in c['phones']):<22} | {c['org']}" for i, c in enumerate(contacts)]
+            proc = subprocess.run(["fzf", "--reverse", "--header", "No. | Name                      | Phone(s)               | Organization"], input="\n".join(lines), text=True)
+            sys.exit(0)
+        else:
+            print("fzf is not installed. Falling back to table output.")
+
+    # Table output
+    term_width = shutil.get_terminal_size((80, 24)).columns
+    name_w = 26
+    phone_w = 26
+    type_w = 8
+
+    print(f"\n{BOLD}{BLUE}📂 Contacts: {vcf_path.name} {DIM}({len(contacts)} contacts){RESET}\n")
+    print(f"{BOLD}{'#':<4} {'Name':<{name_w}} {'Phone Number(s)':<{phone_w}} {'Type':<{type_w}} {'Organization'}{RESET}")
+    print(f"{DIM}{'-' * min(term_width, 85)}{RESET}")
+
+    for idx, c in enumerate(contacts, 1):
+        name_str = c['name']
+        phones_str = "; ".join(p['number'] for p in c['phones']) if c['phones'] else "-"
+        types_str = "; ".join(p['type'] for p in c['phones']) if c['phones'] else "-"
+        org_str = c['org'] or "-"
+        
+        print(f"{CYAN}{idx:<4}{RESET} {BOLD}{name_str:<{name_w}}{RESET} {GREEN}{phones_str:<{phone_w}}{RESET} {DIM}{types_str:<{type_w}}{RESET} {YELLOW}{org_str}{RESET}")
+
+    print(f"\n{DIM}Tip: Use `vcf-view -s <query>` to search or `vcf-view -i` for interactive fzf search.{RESET}\n")
+
+if __name__ == '__main__':
+    main()

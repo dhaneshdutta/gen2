@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# =============================================================================
+# YouTube TV 10-Foot Console Mode for Helium & Gamepad
+# =============================================================================
+set -euo pipefail
+
+# Ensure controller bridge daemon is active to map gamepad D-pad & buttons
+if ! pgrep -f "controller-bridge.py" >/dev/null 2>&1; then
+    python3 "$HOME/.config/console-deck/controller-bridge.py" >/dev/null 2>&1 &
+fi
+
+# Smart TV User Agent unlocks the full YouTube Leanback 10-foot television interface
+TV_UA="Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/4.0 Chrome/76.0.3809.146 TV Safari/537.36"
+
+exec "$HOME/.local/bin/helium" \
+    --app="https://www.youtube.com/tv" \
+    --user-agent="$TV_UA" \
+    --start-fullscreen \
+    --class="youtube-tv" \
+    "$@"

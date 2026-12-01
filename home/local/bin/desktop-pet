@@ -1,0 +1,1121 @@
+#!/usr/bin/env python3
+"""
+Cross-Platform Dynamic Pixel-Cropped Desktop Pet Engine (Wayland Layer-Shell & X11)
+- Supports all 9 official OpenAI Codex Pet spritesheets (codex, hoots, fireball,
+  seedy, stacky, rocky, dewey, bsod, null-signal), 4 pixel-art pets (kuro, shiba,
+  slime, ghost), and any custom PNG / GIF / WebP image or spritesheet.
+- Crops every single animation frame to its exact non-transparent pixel bounding
+  box (PIL.Image.getbbox()) and dynamically resizes the window every frame.
+- Computes a pixel-accurate cairo.Region input mask (Gdk.Surface.set_input_region)
+  for each frame so transparent pixels around the character are 100% click-through.
+- Works seamlessly on Wayland (via libgtk4-layer-shell) and X11 / dwm (via libX11
+  override_redirect + XMoveResizeWindow) with zero window borders, blur, or boxes.
+"""
+
+import ctypes
+import sys
+import os
+import math
+import time
+import random
+import signal
+import subprocess
+from pathlib import Path
+
+# Preload libgtk4-layer-shell BEFORE importing gi.repository.Gtk so it hooks Wayland surfaces
+try:
+    ctypes.CDLL("libgtk4-layer-shell.so")
+except Exception:
+    pass
+
+import cairo
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+
+HAS_LAYER_SHELL = False
+try:
+    gi.require_version("Gtk4LayerShell", "1.0")
+    from gi.repository import Gtk4LayerShell
+    HAS_LAYER_SHELL = True
+except Exception:
+    pass
+
+HAS_GDK_X11 = False
+try:
+    gi.require_version("GdkX11", "4.0")
+    from gi.repository import GdkX11
+    HAS_GDK_X11 = True
+except Exception:
+    pass
+
+from PIL import Image, ImageOps
+
+BASE_DIR = Path.home() / ".local" / "share" / "desktop-pet"
+SPRITE_DIR = BASE_DIR / "sprites"
+SPRITESHEET_DIR = BASE_DIR / "spritesheets"
+STATE_FILE = Path.home() / ".local" / "state" / "desktop_pet_active"
+
+OFFICIAL_SHEETS = [
+    "codex",
+    "hoots",
+    "fireball",
+    "seedy",
+    "stacky",
+    "rocky",
+    "dewey",
+    "bsod",
+    "null-signal",
+]
+PIXEL_PETS = ["kuro", "shiba", "slime", "ghost"]
+PET_LIST = OFFICIAL_SHEETS + PIXEL_PETS
+
+
+# ==============================================================================
+# X11 OVERRIDE-REDIRECT & MOVE/RESIZE HELPER (For dwm / X11 sessions)
+# ==============================================================================
+class X11Helper:
+    class XSetWindowAttributes(ctypes.Structure):
+        _fields_ = [
+            ("background_pixmap", ctypes.c_ulong),
+            ("background_pixel", ctypes.c_ulong),
+            ("border_pixmap", ctypes.c_ulong),
+            ("border_pixel", ctypes.c_ulong),
+            ("bit_gravity", ctypes.c_int),
+            ("win_gravity", ctypes.c_int),
+            ("backing_store", ctypes.c_int),
+            ("backing_planes", ctypes.c_ulong),
+            ("backing_pixel", ctypes.c_ulong),
+            ("save_under", ctypes.c_int),
+            ("event_mask", ctypes.c_long),
+            ("do_not_propagate_mask", ctypes.c_long),
+            ("override_redirect", ctypes.c_int),
+            ("colormap", ctypes.c_ulong),
+            ("cursor", ctypes.c_ulong),
+        ]
+
+    CWOverrideRedirect = 1 << 9
+
+    def __init__(self):
+        self.libX11 = None
+        self.dpy = None
+        try:
+            self.libX11 = ctypes.CDLL("libX11.so.6")
+            self.libX11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            self.libX11.XOpenDisplay.restype = ctypes.c_void_p
+            self.libX11.XChangeWindowAttributes.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_ulong,
+                ctypes.c_ulong,
+                ctypes.POINTER(self.XSetWindowAttributes),
+            ]
+            self.libX11.XMoveResizeWindow.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_ulong,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_uint,
+                ctypes.c_uint,
+            ]
+            self.libX11.XRaiseWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+            self.libX11.XFlush.argtypes = [ctypes.c_void_p]
+            self.dpy = self.libX11.XOpenDisplay(None)
+        except Exception:
+            self.dpy = None
+
+    def configure_overlay(self, xid: int):
+        if not self.dpy or not xid:
+            return
+        attrs = self.XSetWindowAttributes()
+        attrs.override_redirect = 1
+        self.libX11.XChangeWindowAttributes(
+            self.dpy, xid, self.CWOverrideRedirect, ctypes.byref(attrs)
+        )
+        self.libX11.XRaiseWindow(self.dpy, xid)
+        self.libX11.XFlush(self.dpy)
+
+    def move_resize(self, xid: int, x: int, y: int, w: int, h: int):
+        if not self.dpy or not xid:
+            return
+        self.libX11.XMoveResizeWindow(
+            self.dpy, xid, int(x), int(y), max(1, int(w)), max(1, int(h))
+        )
+        self.libX11.XRaiseWindow(self.dpy, xid)
+        self.libX11.XFlush(self.dpy)
+
+
+# ==============================================================================
+# PIXEL-ART SPRITE GENERATOR (Fallback & Retro Pets: kuro, shiba, slime, ghost)
+# ==============================================================================
+PALETTES = {
+    "codex": {
+        ".": (0, 0, 0, 0),
+        "B": (18, 20, 32, 255),
+        "D": (65, 110, 235, 255),
+        "M": (105, 155, 255, 255),
+        "C": (0, 240, 255, 255),
+        "G": (0, 180, 220, 255),
+        "P": (255, 70, 160, 255),
+        "W": (235, 245, 255, 255),
+    },
+    "kuro": {
+        ".": (0, 0, 0, 0),
+        "B": (15, 15, 20, 255),
+        "D": (28, 28, 38, 255),
+        "M": (45, 45, 58, 255),
+        "C": (255, 210, 40, 255),
+        "G": (240, 130, 150, 255),
+        "P": (255, 80, 120, 255),
+        "W": (255, 255, 255, 255),
+    },
+    "shiba": {
+        ".": (0, 0, 0, 0),
+        "B": (40, 25, 15, 255),
+        "D": (215, 130, 45, 255),
+        "M": (240, 160, 70, 255),
+        "C": (250, 240, 220, 255),
+        "G": (235, 100, 120, 255),
+        "P": (255, 75, 115, 255),
+        "W": (255, 255, 255, 255),
+    },
+    "slime": {
+        ".": (0, 0, 0, 0),
+        "B": (16, 75, 50, 245),
+        "D": (38, 175, 115, 215),
+        "M": (80, 225, 155, 225),
+        "C": (20, 35, 30, 255),
+        "G": (170, 255, 215, 240),
+        "P": (255, 90, 145, 255),
+        "W": (255, 255, 255, 255),
+    },
+    "ghost": {
+        ".": (0, 0, 0, 0),
+        "B": (65, 75, 115, 235),
+        "D": (210, 225, 250, 215),
+        "M": (238, 245, 255, 230),
+        "C": (25, 30, 55, 255),
+        "G": (120, 220, 255, 245),
+        "P": (255, 120, 170, 235),
+        "W": (255, 255, 255, 255),
+    },
+}
+
+CAT_FRAMES = {
+    "idle_0": [
+        "..C..........C..",
+        "..BB........BB..",
+        ".BMBB......BBMB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMMMMMMMMMMDB.",
+        ".BDMCCWDDWCCMDB.",
+        ".BDMCCWDDWCCMDB.",
+        ".BDDDDDDDDDDDDB.",
+        "..BBBBDDDDDBBBB.",
+        "...BDDDDDDDDDBB.",
+        "..BDDDDDDDDDDB.B",
+        "..BDDDDDDDDDDB.B",
+        "..BDDDDDDDDDDBB.",
+        "..BDDDDDDDDDDB..",
+        "...BB.BB..BB.BB.",
+        "................",
+    ],
+    "idle_1": [
+        "................",
+        "..C..........C..",
+        "..BB........BB..",
+        ".BMBB......BBMB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMMMMMMMMMMDB.",
+        ".BDMCCCCCCCCMDB.",
+        ".BDDDDDDDDDDDDB.",
+        "..BBBBDDDDDBBBB.",
+        "...BDDDDDDDDDB..",
+        "..BDDDDDDDDDDBB.",
+        "..BDDDDDDDDDDB.B",
+        "..BDDDDDDDDDDB.B",
+        "..BDDDDDDDDDDB..",
+        "...BB.BB..BB.BB.",
+        "................",
+    ],
+    "walk_0": [
+        "..C..........C..",
+        "..BB........BB..",
+        ".BMBB......BBMB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMMMMMMMMMMDB.",
+        ".BDMCCWDDWCCMDB.",
+        ".BDMCCWDDWCCMDB.",
+        ".BDDDDDDDDDDDDB.",
+        "..BBBBDDDDDBBBB.",
+        "...BDDDDDDDDDBB.",
+        "..BDDDDDDDDDDB.B",
+        "..BDDDDDDDDDDB..",
+        "..BDDDDDDDDDDB..",
+        "..BB...BB..BB...",
+        ".BB.............",
+        "................",
+    ],
+    "walk_1": [
+        "................",
+        "..C..........C..",
+        "..BB........BB..",
+        ".BMBB......BBMB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMMMMMMMMMMDB.",
+        ".BDMCCWDDWCCMDB.",
+        ".BDMCCWDDWCCMDB.",
+        ".BDDDDDDDDDDDDB.",
+        "..BBBBDDDDDBBBB.",
+        "...BDDDDDDDDDB..",
+        "..BDDDDDDDDDDBB.",
+        "..BDDDDDDDDDDB.B",
+        "...BB..BB...BB..",
+        ".............BB.",
+        "................",
+    ],
+    "jump_0": [
+        "......PP.PP.....",
+        ".....PPPPPPP....",
+        "......PPPPP.....",
+        "..C....PPP...C..",
+        "..BB....P...BB..",
+        ".BMBB......BBMB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMWCCDDCCWMDB.",
+        ".BDDDDDDDDDDDDB.",
+        "..BBBBDDDDDBBBB.",
+        "..BDDDDDDDDDDBB.",
+        ".BBDDDDDDDDDDB.B",
+        "....BDDDDDDDDB..",
+        "...BB.......BB..",
+        "................",
+        "................",
+    ],
+    "sleep_0": [
+        "............CC..",
+        ".............C..",
+        "............CC..",
+        "................",
+        "................",
+        "................",
+        "................",
+        "..BB........BB..",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMMMMMMMMMMDB.",
+        ".BDGGGGDDGGGGDB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDDDDDDDDDDDDBB",
+        "..BBBBBBBBBBBBBB",
+        "................",
+        "................",
+    ],
+}
+
+SHIBA_FRAMES = {
+    "idle_0": [
+        "..BB........BB..",
+        ".BMDB......BDMB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMMMMMMMMMMDB.",
+        ".BDMBWDDDDWBMBB.",
+        ".BDMCCBBBBCCMDB.",
+        ".BDCCCCCCCCCCDB.",
+        "..BBCCCGGCCCBB..",
+        "...BDDDDDDDDDBB.",
+        "..BDDDDDDDDDDBCB",
+        "..BDDDDCCCCDDBB.",
+        "..BDDDDCCCCDDB..",
+        "...BB.BB..BB.BB.",
+        "................",
+    ],
+    "idle_1": [
+        "................",
+        "..BB........BB..",
+        ".BMDB......BDMB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMMMMMMMMMMDB.",
+        ".BDMBBDDDDBBMPB.",
+        ".BDMCCBBBBCCMDB.",
+        ".BDCCCCCCCCCCDB.",
+        "..BBCCCCCCCCBB..",
+        "...BDDDDDDDDDB..",
+        "..BDDDDDDDDDDBB.",
+        "..BDDDDCCCCDDBCB",
+        "...BB.BB..BB.BB.",
+        "................",
+    ],
+    "walk_0": [
+        "..BB........BB..",
+        ".BMDB......BDMB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMMMMMMMMMMDB.",
+        ".BDMBWDDDDWBMBB.",
+        ".BDMCCBBBBCCMDB.",
+        ".BDCCCCCCCCCCDB.",
+        "..BBCCCGGCCCBB..",
+        "...BDDDDDDDDDBB.",
+        "..BDDDDDDDDDDBCB",
+        "..BDDDDCCCCDDBB.",
+        "..BB...BB..BB...",
+        ".BB.............",
+        "................",
+    ],
+    "walk_1": [
+        "................",
+        "..BB........BB..",
+        ".BMDB......BDMB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMMMMMMMMMMDB.",
+        ".BDMBWDDDDWBMBB.",
+        ".BDMCCBBBBCCMDB.",
+        ".BDCCCCCCCCCCDB.",
+        "..BBCCCCCCCCBB..",
+        "...BDDDDDDDDDBB.",
+        "..BDDDDCCCCDDBCB",
+        "...BB..BB...BB..",
+        ".............BB.",
+        "................",
+    ],
+    "jump_0": [
+        "......PP.PP.....",
+        ".....PPPPPPP....",
+        "......PPPPP.....",
+        "..BB...PPP..BB..",
+        ".BMDB...P..BDMB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMBWDDDDWBMBB.",
+        ".BDMCCBBBBCCMDB.",
+        "..BBCCCGGCCCBB..",
+        "..BDDDDDDDDDDBCB",
+        ".BBDDDDCCCCDDBB.",
+        "...BB.......BB..",
+        "................",
+        "................",
+    ],
+    "sleep_0": [
+        "............WW..",
+        ".............W..",
+        "............WW..",
+        "................",
+        "..BB........BB..",
+        ".BDDDDDDDDDDDDB.",
+        ".BDMMMMMMMMMMDB.",
+        ".BDBBBDDDDBBBDB.",
+        ".BDCCCCCCCCCCDB.",
+        ".BDDDDDDDDDDDDBB",
+        "..BBBBBBBBBBBBBB",
+        "................",
+    ],
+}
+
+SLIME_FRAMES = {
+    "idle_0": [
+        ".....BBBBBB.....",
+        "...BBMMMMMMBB...",
+        "..BMMGGGGMMMMB..",
+        ".BMMGGWWDDDDMMB.",
+        ".BDDDDDDDDDDDDB.",
+        "BDDDDCWDDDDCWDDB",
+        "BDDDDCCDDDDCCDDB",
+        "BddPDDDDDDDDPddB".replace("d", "D"),
+        "BDDDDDDDDDDDDDDB",
+        ".BDDDDDDDDDDDDB.",
+        "..BBBBBBBBBBBB..",
+    ],
+    "idle_1": [
+        "................",
+        "....BBBBBBBB....",
+        "..BBMMMMMMMMBB..",
+        ".BMMGGGGMMMMMMB.",
+        "BMMGGWWDDDDDDDDB",
+        "BDDDDCWDDDDCWDDB",
+        "BDDDDCCDDDDCCDDB",
+        "BDDDDPDDDDDDPDDB",
+        ".BDDDDDDDDDDDDB.",
+        "..BBBBBBBBBBBB..",
+    ],
+    "walk_0": [
+        "....BBBBBBBB....",
+        "..BBMMMMMMMMBB..",
+        ".BMMGGGGMMMMMMB.",
+        ".BMMGGWWDDDDMMB.",
+        "BDDDDCWDDDDCWDDB",
+        "BDDDDCCDDDDCCDDB",
+        "BDDDDPDDDDDDPDDB",
+        "BDDDDDDDDDDDDDDB",
+        ".BBBBBBBBBBBBBB.",
+    ],
+    "walk_1": [
+        ".....BBBBBB.....",
+        "...BBMMMMMMBB...",
+        "..BMMGGGGMMMMB..",
+        ".BMMGGWWDDDDMMB.",
+        ".BDDDDCWDDDDCWDB",
+        ".BDDDDCCDDDDCCDB",
+        ".BDDDDDDDDDDDDDB",
+        "..BDDDDDDDDDDDB.",
+        "...BBBBBBBBBBB..",
+    ],
+    "jump_0": [
+        ".....PP..PP.....",
+        "....PPPPPPPP....",
+        ".....PPPPPP.....",
+        "......PPPP......",
+        ".....BBBBBB.....",
+        "...BBMMMMMMBB...",
+        "..BMMGGWWDDDDMB.",
+        ".BDDDDCWDDDDCWDB",
+        ".BDDDDPDDDDDDPDB",
+        "..BDDDDDDDDDDDB.",
+        "...BBBBBBBBBBB..",
+    ],
+    "sleep_0": [
+        "....BBBBBBBB....",
+        "..BBMMMMMMMMBB..",
+        ".BMMGGGGMMMMMMB.",
+        "BDDDDDDDDDDDDDDB",
+        "BDDDDCCDDDDCCDDB",
+        "BDDDDDDDDDDDDDDB",
+        ".BBBBBBBBBBBBBB.",
+    ],
+}
+
+GHOST_FRAMES = {
+    "idle_0": [
+        ".....BBBBBB.....",
+        "...BBMMMMMMBB...",
+        "..BMMMMMMMMMMB..",
+        ".BMMDDDDDDDDMMB.",
+        ".BDDDDCWDDDDCWDB",
+        ".BDDDDCCDDDDCCDB",
+        ".BddPDDDDDDDDPdB".replace("d", "D"),
+        ".BDDDDDDCCDDDDB.",
+        ".BDDDDDDDDDDDDB.",
+        ".BDDDDDDDDDDDDB.",
+        "..BddbBddbBddbB.".replace("d", "D").replace("b", "B"),
+        "..BB..BB..BB..B.",
+    ],
+    "idle_1": [
+        ".....BBBBBB.....",
+        "...BBMMMMMMBB...",
+        "..BMMMMMMMMMMB..",
+        ".BMMDDDDDDDDMMB.",
+        ".BDDDDCWDDDDCWDB",
+        ".BDDDDCCDDDDCCDB",
+        ".BddPDDDDDDDDPdB".replace("d", "D"),
+        ".BDDDDDDDDDDDDB.",
+        ".BDDDDDDDDDDDDB.",
+        "..BDDDDDDDDDDDB.",
+        "..BB.BB..BB..BB.",
+        ".....B....B.....",
+    ],
+    "walk_0": [
+        ".....BBBBBB.....",
+        "...BBMMMMMMBB...",
+        "..BMMMMMMMMMMB..",
+        ".BMMDDDDDDDDMMB.",
+        ".BDDDDCWDDDDCWDB",
+        ".BDDDDCCDDDDCCDB",
+        ".BDDDDDDDDDDDDB.",
+        ".BDDDDDDDDDDDDB.",
+        "..BDDDDDDDDDDDDB",
+        "...BB..BB..BB..B",
+    ],
+    "walk_1": [
+        ".....BBBBBB.....",
+        "...BBMMMMMMBB...",
+        "..BMMMMMMMMMMB..",
+        ".BMMDDDDDDDDMMB.",
+        ".BDDDDCWDDDDCWDB",
+        ".BDDDDCCDDDDCCDB",
+        ".BDDDDDDDDDDDDB.",
+        "..BDDDDDDDDDDDDB",
+        "...BDDDDDDDDDDDB",
+        "...B..BB..BB..BB",
+    ],
+    "jump_0": [
+        ".....GG..GG.....",
+        "....GGGGGGGG....",
+        ".....GGGGGG.....",
+        ".....BBBBBB.....",
+        "...BBMMMMMMBB...",
+        "..BMMMMMMMMMMB..",
+        ".BDDDDCWDDDDCWDB",
+        ".BDDDDPDDDDDDPDB",
+        ".BDDDDDDDDDDDDB.",
+        "..BDDDDDDDDDDDB.",
+        "..BB..BB..BB..B.",
+    ],
+    "sleep_0": [
+        ".....BBBBBB.....",
+        "...BBMMMMMMBB...",
+        "..BDDDDDDDDDDB..",
+        ".BDDDDCCDDDDCCDB",
+        ".BDDDDDDDDDDDDB.",
+        "..BDDDDDDDDDDDB.",
+        "...BBBBBBBBBBB..",
+    ],
+}
+
+TEMPLATES = {
+    "codex": CAT_FRAMES,
+    "kuro": CAT_FRAMES,
+    "shiba": SHIBA_FRAMES,
+    "slime": SLIME_FRAMES,
+    "ghost": GHOST_FRAMES,
+}
+
+
+def pil_to_pixbuf(img: Image.Image) -> GdkPixbuf.Pixbuf:
+    rgba = img.convert("RGBA")
+    data = GLib.Bytes.new(rgba.tobytes())
+    return GdkPixbuf.Pixbuf.new_from_bytes(
+        data,
+        GdkPixbuf.Colorspace.RGB,
+        True,
+        8,
+        rgba.width,
+        rgba.height,
+        rgba.width * 4,
+    )
+
+
+def build_input_region(img: Image.Image) -> cairo.Region:
+    """
+    Build a tight cairo.Region from all non-transparent pixel spans (alpha > 16)
+    so clicking transparent pixels around the character passes right through!
+    """
+    rgba = img.convert("RGBA")
+    w, h = rgba.size
+    raw = rgba.tobytes()
+    rects = []
+    stride = w * 4
+    for y in range(h):
+        row_off = y * stride
+        x = 0
+        while x < w:
+            if raw[row_off + x * 4 + 3] > 16:
+                start_x = x
+                x += 1
+                while x < w and raw[row_off + x * 4 + 3] > 16:
+                    x += 1
+                rects.append(cairo.RectangleInt(start_x, y, x - start_x, 1))
+            else:
+                x += 1
+    if not rects:
+        rects.append(cairo.RectangleInt(0, 0, max(1, w), max(1, h)))
+    return cairo.Region(rects)
+
+
+def pack_frame(img: Image.Image) -> tuple:
+    bbox = img.getbbox()
+    if bbox:
+        img = img.crop(bbox)
+    return (pil_to_pixbuf(img), img.width, img.height, build_input_region(img))
+
+
+def load_official_spritesheet(sheet_path: Path, target_height: int = 116) -> dict:
+    """
+    Loads an official OpenAI Codex Pet 8x11 WebP spritesheet (1536x2288, cell 192x208),
+    auto-crops every single frame to its exact non-transparent bounding box, and builds
+    a pixel-accurate cairo.Region input shape for each frame.
+    """
+    sheet = Image.open(sheet_path).convert("RGBA")
+    cols = 8
+    cell_w = sheet.width // cols
+    cell_h = 208 if sheet.height % 208 == 0 else (sheet.height // 11)
+    scale = target_height / float(cell_h)
+    scaled_w = max(32, int(round(cell_w * scale)))
+    scaled_h = max(32, int(round(cell_h * scale)))
+
+    def extract_row(row_idx: int, count: int) -> list:
+        out = []
+        for col_idx in range(count):
+            x0 = col_idx * cell_w
+            y0 = row_idx * cell_h
+            cell = sheet.crop((x0, y0, x0 + cell_w, y0 + cell_h))
+            cell = cell.resize((scaled_w, scaled_h), Image.Resampling.LANCZOS)
+            out.append(pack_frame(cell))
+        return out
+
+    return {
+        "is_spritesheet": True,
+        "idle": extract_row(0, 6),
+        "walk_right": extract_row(1, 8),
+        "walk_left": extract_row(2, 8),
+        "wave": extract_row(3, 4),
+        "jump": extract_row(4, 5),
+        "sleep": extract_row(6, 6),
+    }
+
+
+def render_grid_to_pil(grid, palette, scale=4) -> Image.Image:
+    h = len(grid)
+    w = max(len(r) for r in grid)
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    px = img.load()
+    for y, row in enumerate(grid):
+        for x, ch in enumerate(row):
+            px[x, y] = palette.get(ch, (0, 0, 0, 0))
+    bbox = img.getbbox()
+    if bbox:
+        img = img.crop(bbox)
+    return img.resize((img.width * scale, img.height * scale), Image.Resampling.NEAREST)
+
+
+def load_pet_frames(pet_name: str, scale: int = 4) -> dict:
+    sheet_path = SPRITESHEET_DIR / f"{pet_name}.webp"
+    if sheet_path.is_file():
+        return load_official_spritesheet(sheet_path, target_height=116)
+
+    palette = PALETTES.get(pet_name, PALETTES["codex"])
+    tmpl = TEMPLATES.get(pet_name, CAT_FRAMES)
+    pet_dir = SPRITE_DIR / pet_name
+    pet_dir.mkdir(parents=True, exist_ok=True)
+
+    frames = {"right": {}, "left": {}, "is_spritesheet": False}
+    for key, grid in tmpl.items():
+        img_right = render_grid_to_pil(grid, palette, scale=scale)
+        img_left = ImageOps.mirror(img_right)
+        img_right.save(pet_dir / f"{key}_right.png")
+        img_left.save(pet_dir / f"{key}_left.png")
+        frames["right"][key] = pack_frame(img_right)
+        frames["left"][key] = pack_frame(img_left)
+
+    return frames
+
+
+def load_custom_image_frames(image_path: str, max_dim: int = 116) -> dict:
+    p = Path(image_path)
+    im = Image.open(p)
+    # Check if the user supplied an 8x11 or 8x9 spritesheet directly
+    if im.width == 1536 and im.height in (1872, 2288):
+        return load_official_spritesheet(p, target_height=max_dim)
+
+    extracted = []
+    try:
+        while True:
+            rgba = im.convert("RGBA")
+            bbox = rgba.getbbox()
+            if bbox:
+                rgba = rgba.crop(bbox)
+            if max(rgba.width, rgba.height) > max_dim:
+                ratio = max_dim / float(max(rgba.width, rgba.height))
+                nw = max(16, int(rgba.width * ratio))
+                nh = max(16, int(rgba.height * ratio))
+                rgba = rgba.resize((nw, nh), Image.Resampling.LANCZOS)
+            extracted.append(rgba)
+            im.seek(im.tell() + 1)
+    except EOFError:
+        pass
+
+    if not extracted:
+        raise ValueError(f"Could not extract frames from {image_path}")
+
+    frames = {"right": {}, "left": {}, "is_custom": True, "count": len(extracted)}
+    for idx, img_r in enumerate(extracted):
+        img_l = ImageOps.mirror(img_r)
+        frames["right"][f"frame_{idx}"] = pack_frame(img_r)
+        frames["left"][f"frame_{idx}"] = pack_frame(img_l)
+    return frames
+
+
+class DesktopPetApp(Gtk.Application):
+    def __init__(self, pet_name="codex", custom_image=None):
+        app_id = f"dev.noctalia.desktoppet.p{os.getpid()}"
+        super().__init__(application_id=app_id)
+        self.pet_name = pet_name if pet_name in PET_LIST else "codex"
+        self.custom_image = custom_image
+        self.win = None
+        self.pic = None
+        self.x11 = None
+        self.xid = 0
+
+        self.screen_w = 1920
+        self.screen_h = 1080
+        self.x = float(random.randint(220, 1520))
+        self.y = 10.0 if self.pet_name != "ghost" else 28.0
+        self.vx = random.choice([-2.0, 2.0])
+        self.direction = "right" if self.vx > 0 else "left"
+        self.mode = "walk"       # walk | idle | wave | sleep | jump
+        self.mode_timer = time.monotonic() + random.uniform(4.0, 8.0)
+        self.anim_tick = 0
+        self.cur_w = 0
+        self.cur_h = 0
+        self.cur_region = None
+
+        # Drag state
+        self.dragging = False
+        self.drag_moved = False
+        self.drag_start_x = 0.0
+        self.drag_start_y = 0.0
+
+    def reload_sprites(self):
+        if self.custom_image and os.path.isfile(self.custom_image):
+            self.frames = load_custom_image_frames(self.custom_image)
+        else:
+            self.frames = load_pet_frames(self.pet_name, scale=4)
+
+    def do_activate(self):
+        self.reload_sprites()
+
+        css = Gtk.CssProvider()
+        css.load_from_data(b"""
+            window, window.background, picture, box {
+                background: transparent;
+                background-color: rgba(0, 0, 0, 0);
+                border: none;
+                box-shadow: none;
+                outline: none;
+                padding: 0;
+                margin: 0;
+            }
+        """)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER
+        )
+
+        self.win = Gtk.ApplicationWindow(application=self)
+        self.win.set_title(f"desktop-pet-{self.pet_name}")
+        self.win.set_decorated(False)
+        self.win.set_resizable(False)
+
+        display = Gdk.Display.get_default()
+        if display:
+            monitors = display.get_monitors()
+            if monitors.get_n_items() > 0:
+                geom = monitors.get_item(0).get_geometry()
+                if geom.width > 0:
+                    self.screen_w = geom.width
+                if geom.height > 0:
+                    self.screen_h = geom.height
+
+        self.using_layer_shell = False
+        if HAS_LAYER_SHELL and Gtk4LayerShell.is_supported():
+            self.using_layer_shell = True
+            Gtk4LayerShell.init_for_window(self.win)
+            Gtk4LayerShell.set_namespace(self.win, "desktop-pet")
+            Gtk4LayerShell.set_layer(self.win, Gtk4LayerShell.Layer.OVERLAY)
+            Gtk4LayerShell.set_anchor(self.win, Gtk4LayerShell.Edge.BOTTOM, True)
+            Gtk4LayerShell.set_anchor(self.win, Gtk4LayerShell.Edge.LEFT, True)
+            Gtk4LayerShell.set_keyboard_mode(self.win, Gtk4LayerShell.KeyboardMode.NONE)
+            Gtk4LayerShell.set_margin(self.win, Gtk4LayerShell.Edge.LEFT, int(self.x))
+            Gtk4LayerShell.set_margin(self.win, Gtk4LayerShell.Edge.BOTTOM, int(self.y))
+        else:
+            self.x11 = X11Helper()
+
+        self.pic = Gtk.Picture()
+        self.pic.set_can_shrink(False)
+        self.win.set_child(self.pic)
+
+        # Mouse interactions:
+        # Left drag -> Move pet across the screen
+        # Left click -> Jump / Wave reaction
+        # Right click -> Cycle to next pet character
+        # Middle click -> Dismiss pet
+        drag = Gtk.GestureDrag()
+        drag.set_button(1)
+        drag.connect("drag-begin", self.on_drag_begin)
+        drag.connect("drag-update", self.on_drag_update)
+        drag.connect("drag-end", self.on_drag_end)
+        self.win.add_controller(drag)
+
+        click = Gtk.GestureClick()
+        click.set_button(0)
+        click.connect("pressed", self.on_clicked)
+        self.win.add_controller(click)
+
+        self.update_frame_visual()
+        self.win.present()
+
+        # Apply X11 override_redirect and initial input region once surface is realized
+        GLib.timeout_add(20, self.init_surface_integration)
+        GLib.timeout_add(33, self.on_tick)
+
+    def init_surface_integration(self):
+        surface = self.win.get_surface()
+        if not surface:
+            return True
+        if not self.using_layer_shell and HAS_GDK_X11 and isinstance(surface, GdkX11.X11Surface):
+            self.xid = surface.get_xid()
+            if self.x11 and self.xid:
+                self.x11.configure_overlay(self.xid)
+                top_y = max(0, int(self.screen_h - self.cur_h - self.y))
+                self.x11.move_resize(self.xid, int(self.x), top_y, self.cur_w, self.cur_h)
+        if self.cur_region is not None:
+            try:
+                surface.set_input_region(self.cur_region)
+            except Exception:
+                pass
+        return False
+
+    def on_drag_begin(self, gesture, start_x, start_y):
+        self.dragging = True
+        self.drag_moved = False
+        self.drag_start_x = start_x
+        self.drag_start_y = start_y
+
+    def on_drag_update(self, gesture, offset_x, offset_y):
+        if abs(offset_x) > 3 or abs(offset_y) > 3:
+            self.drag_moved = True
+        if self.drag_moved:
+            self.x = max(0.0, min(float(self.screen_w - self.cur_w), self.x + offset_x))
+            self.y = max(0.0, min(float(self.screen_h - self.cur_h), self.y - offset_y))
+            self.sync_position()
+
+    def on_drag_end(self, gesture, offset_x, offset_y):
+        was_moved = self.drag_moved
+        self.dragging = False
+        self.drag_moved = False
+        if not was_moved:
+            self.mode = "jump"
+            self.mode_timer = time.monotonic() + 1.0
+            self.anim_tick = 0
+
+    def on_clicked(self, gesture, n_press, x, y):
+        btn = gesture.get_current_button()
+        if btn == 3:
+            self.custom_image = None
+            idx = (PET_LIST.index(self.pet_name) + 1) % len(PET_LIST) if self.pet_name in PET_LIST else 0
+            self.pet_name = PET_LIST[idx]
+            self.reload_sprites()
+            self.mode = "jump"
+            self.mode_timer = time.monotonic() + 0.9
+            self.anim_tick = 0
+        elif btn == 2:
+            self.quit()
+
+    def pick_frame(self) -> tuple:
+        if self.frames.get("is_spritesheet"):
+            if self.mode == "walk":
+                seq = self.frames["walk_right"] if self.direction == "right" else self.frames["walk_left"]
+                return seq[(self.anim_tick // 3) % len(seq)]
+            elif self.mode == "jump":
+                seq = self.frames["jump"]
+                return seq[(self.anim_tick // 4) % len(seq)]
+            elif self.mode == "wave":
+                seq = self.frames["wave"]
+                return seq[(self.anim_tick // 4) % len(seq)]
+            elif self.mode == "sleep":
+                seq = self.frames["sleep"]
+                return seq[(self.anim_tick // 5) % len(seq)]
+            else:
+                seq = self.frames["idle"]
+                return seq[(self.anim_tick // 6) % len(seq)]
+
+        side = self.frames.get(self.direction, self.frames["right"])
+        if self.frames.get("is_custom"):
+            count = self.frames["count"]
+            return side[f"frame_{(self.anim_tick // 4) % count}"]
+
+        if self.mode == "walk":
+            key = "walk_0" if (self.anim_tick // 6) % 2 == 0 else "walk_1"
+        elif self.mode == "jump" or self.mode == "wave":
+            key = "jump_0"
+        elif self.mode == "sleep":
+            key = "sleep_0"
+        else:
+            key = "idle_0" if (self.anim_tick // 15) % 2 == 0 else "idle_1"
+        return side.get(key, side["idle_0"])
+
+    def update_frame_visual(self):
+        pixbuf, w, h, region = self.pick_frame()
+        self.pic.set_pixbuf(pixbuf)
+        self.cur_region = region
+
+        if w != self.cur_w or h != self.cur_h:
+            self.cur_w = w
+            self.cur_h = h
+            self.pic.set_size_request(w, h)
+            self.win.set_default_size(w, h)
+            self.win.set_size_request(w, h)
+
+        surface = self.win.get_surface()
+        if surface and region is not None:
+            try:
+                surface.set_input_region(region)
+            except Exception:
+                pass
+
+    def sync_position(self):
+        if self.using_layer_shell:
+            Gtk4LayerShell.set_margin(self.win, Gtk4LayerShell.Edge.LEFT, int(self.x))
+            Gtk4LayerShell.set_margin(self.win, Gtk4LayerShell.Edge.BOTTOM, int(self.y))
+        elif self.x11 and self.xid:
+            top_y = max(0, int(self.screen_h - self.cur_h - self.y))
+            self.x11.move_resize(self.xid, int(self.x), top_y, self.cur_w, self.cur_h)
+
+    def on_tick(self):
+        now = time.monotonic()
+        self.anim_tick += 1
+
+        if self.dragging:
+            self.mode = "jump"
+            self.update_frame_visual()
+            return True
+
+        if now >= self.mode_timer:
+            if self.mode in ("jump", "wave"):
+                self.mode = "walk"
+                self.mode_timer = now + random.uniform(4.0, 8.0)
+            else:
+                r = random.random()
+                if r < 0.50:
+                    self.mode = "walk"
+                    self.vx = random.choice([-2.0, -1.5, 1.5, 2.0])
+                    self.direction = "right" if self.vx > 0 else "left"
+                    self.mode_timer = now + random.uniform(4.0, 9.0)
+                elif r < 0.72:
+                    self.mode = "idle"
+                    self.mode_timer = now + random.uniform(2.5, 5.0)
+                elif r < 0.86:
+                    self.mode = "wave"
+                    self.mode_timer = now + random.uniform(1.8, 3.2)
+                else:
+                    self.mode = "sleep"
+                    self.mode_timer = now + random.uniform(5.0, 10.0)
+
+        if self.mode == "walk":
+            self.x += self.vx
+            min_x = 24.0
+            max_x = float(max(200, self.screen_w - self.cur_w - 24))
+            if self.x <= min_x:
+                self.x = min_x
+                self.vx = abs(self.vx)
+                self.direction = "right"
+            elif self.x >= max_x:
+                self.x = max_x
+                self.vx = -abs(self.vx)
+                self.direction = "left"
+
+        self.update_frame_visual()
+        self.sync_position()
+        return True
+
+
+def stop_all_pets():
+    my_pid = os.getpid()
+    try:
+        out = subprocess.check_output(["pgrep", "-f", "desktop-pet.*--run"], text=True)
+        for line in out.splitlines():
+            pid = int(line.strip())
+            if pid != my_pid:
+                os.kill(pid, signal.SIGTERM)
+    except Exception:
+        pass
+    if STATE_FILE.exists():
+        STATE_FILE.unlink(missing_ok=True)
+
+
+def is_pet_running() -> bool:
+    my_pid = os.getpid()
+    try:
+        out = subprocess.check_output(["pgrep", "-f", "desktop-pet.*--run"], text=True)
+        pids = [int(p) for p in out.splitlines() if int(p) != my_pid]
+        return len(pids) > 0
+    except Exception:
+        return False
+
+
+def spawn_background(args_list):
+    subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "--run"] + args_list,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        close_fds=True,
+        start_new_session=True,
+    )
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text("1")
+
+
+def notify(title: str, body: str):
+    subprocess.run(
+        [
+            "notify-send",
+            "-a", "Desktop Pet",
+            "-h", "string:x-canonical-private-synchronous:desktop_pet",
+            "-u", "low",
+            "-t", "2000",
+            title,
+            body,
+        ],
+        check=False,
+    )
+
+
+def main():
+    args = sys.argv[1:]
+    if not args:
+        args = ["toggle", "codex"]
+
+    if args[0] == "--run":
+        pet = args[1] if len(args) > 1 else "codex"
+        custom_img = args[2] if len(args) > 2 else None
+        app = DesktopPetApp(pet_name=pet, custom_image=custom_img)
+        signal.signal(signal.SIGINT, lambda *_: app.quit())
+        signal.signal(signal.SIGTERM, lambda *_: app.quit())
+        app.run(None)
+        return
+
+    cmd = args[0].lower()
+
+    if cmd in ("stop", "off", "kill"):
+        stop_all_pets()
+        notify("Desktop Pets", "All desktop pets dismissed")
+        return
+
+    if cmd == "toggle":
+        target = args[1].lower() if len(args) > 1 else "codex"
+        if is_pet_running() and len(args) == 1:
+            stop_all_pets()
+            notify("Desktop Pets", "Desktop pet hidden")
+        else:
+            stop_all_pets()
+            if target == "random":
+                target = random.choice(PET_LIST)
+            spawn_background([target])
+            notify("Desktop Pet Active", f"Spawned {target.capitalize()} (Drag: move | Click: jump | Right-click: next pet | Middle-click: hide)")
+        return
+
+    if cmd == "spawn":
+        target = args[1].lower() if len(args) > 1 else random.choice(PET_LIST)
+        if target == "random":
+            target = random.choice(PET_LIST)
+        spawn_background([target])
+        notify("Desktop Pet Added", f"Added {target.capitalize()} to the screen")
+        return
+
+    if cmd == "party":
+        stop_all_pets()
+        chosen = random.sample(OFFICIAL_SHEETS, 3)
+        for p in chosen:
+            spawn_background([p])
+        notify("Pet Party Mode", f"Spawned {', '.join(c.capitalize() for c in chosen)}")
+        return
+
+    if cmd == "image":
+        if len(args) < 2 or not os.path.isfile(args[1]):
+            print("Usage: desktop-pet image /path/to/sprite.png", file=sys.stderr)
+            sys.exit(1)
+        img_path = os.path.abspath(args[1])
+        stop_all_pets()
+        spawn_background(["custom", img_path])
+        notify("Custom PNG Pet", f"Loaded {os.path.basename(img_path)} with auto-cropped dynamic bounds")
+        return
+
+    if cmd in PET_LIST or cmd == "random":
+        stop_all_pets()
+        target = random.choice(PET_LIST) if cmd == "random" else cmd
+        spawn_background([target])
+        notify("Desktop Pet Active", f"Switched to {target.capitalize()}")
+        return
+
+    print(f"Usage: desktop-pet {{toggle [pet]|{'|'.join(PET_LIST)}|random|spawn [pet]|party|image <path>|stop}}")
+
+
+if __name__ == "__main__":
+    main()

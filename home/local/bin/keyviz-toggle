@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+
+STATE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/keyviz_enabled"
+
+# Default to 0 (disabled) if not set - overlay stays hidden until toggled
+current="0"
+[[ -f "$STATE_FILE" ]] && current=$(cat "$STATE_FILE")
+
+if [[ "$current" == "1" ]]; then
+    dshell msg plugin h-jangra/keyviz:keylistener all disable >/dev/null 2>&1
+    echo "0" > "$STATE_FILE"
+    notify-send -a "Key Visualizer" \
+                -h string:x-canonical-private-synchronous:keyviz \
+                -u low \
+                -t 1500 \
+                "Key Visualizer" "Disabled (Overlay hidden)"
+else
+    dshell msg plugin h-jangra/keyviz:keylistener all enable >/dev/null 2>&1
+    echo "1" > "$STATE_FILE"
+    notify-send -a "Key Visualizer" \
+                -h string:x-canonical-private-synchronous:keyviz \
+                -u low \
+                -t 1500 \
+                "Key Visualizer" "Active (Bottom-Right Corner)"
+fi

@@ -1,0 +1,5 @@
+games-emulation/rpcs3 ~amd64
+media-libs/cubeb ~amd64
+media-libs/rtmidi ~amd64
+net-libs/miniupnpc ~amd64
+dev-libs/hidapi ~amd64

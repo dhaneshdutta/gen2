@@ -1,0 +1,242 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# dependencies = [
+#     "playwright",
+# ]
+# ///
+"""IMDb Stills & Media Downloader
+Downloads full-resolution images/stills from IMDb links to ~/pix/stills.
+"""
+
+import argparse
+import os
+import re
+import sys
+import urllib.request
+from playwright.sync_api import sync_playwright
+
+DEFAULT_OUTPUT_DIR = os.path.expanduser("~/pix/stills")
+
+
+def sanitize_filename(name: str) -> str:
+    """Sanitize string to be safely used as a filename."""
+    clean = re.sub(r'[^a-zA-Z0-9_\-\. ]', '', name).strip()
+    clean = re.sub(r'\s+', '_', clean)
+    return clean[:120] if clean else "imdb_image"
+
+
+def get_full_res_url(img_url: str) -> str:
+    """Convert IMDb / Amazon image resizing/crop modifiers to original full quality."""
+    if "._V1_" in img_url:
+        ext = ".png" if img_url.lower().endswith(".png") else ".jpg"
+        return re.sub(r'\._V1_.*$', f'._V1_{ext}', img_url)
+    return img_url
+
+
+def download_image(url: str, output_path: str) -> int:
+    """Download image bytes to output_path."""
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+    }
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = resp.read()
+        with open(output_path, "wb") as f:
+            f.write(data)
+        return len(data)
+
+
+def process_url(url: str, output_dir: str, browser=None) -> bool:
+    """Process a single URL (media viewer page or direct image link)."""
+    url = url.strip()
+    if not url:
+        return False
+
+    os.makedirs(output_dir, exist_ok=True)
+
+    # 1. Direct media-amazon image link
+    if "media-amazon.com/images" in url:
+        full_url = get_full_res_url(url)
+        clean_name = os.path.basename(full_url.split("?")[0])
+        if not (clean_name.endswith(".jpg") or clean_name.endswith(".png")):
+            clean_name += ".jpg"
+        dest_path = os.path.join(output_dir, "imdb_still_" + clean_name)
+
+        base, ext = os.path.splitext(dest_path)
+        counter = 1
+        while os.path.exists(dest_path):
+            dest_path = f"{base}_{counter}{ext}"
+            counter += 1
+
+        print(f"[*] Downloading direct image: {full_url}")
+        try:
+            size = download_image(full_url, dest_path)
+            print(f"[✓] Saved ({size / 1024:.1f} KB) -> {dest_path}")
+            return True
+        except Exception as e:
+            print(f"[!] Download failed: {e}")
+            return False
+
+    # 2. IMDb web page extraction via headless stealth browser
+    print(f"[*] Fetching page: {url}")
+    should_close_browser = False
+    playwright_instance = None
+    if browser is None:
+        playwright_instance = sync_playwright().start()
+        browser = playwright_instance.chromium.launch(
+            headless=True,
+            args=[
+                "--disable-blink-features=AutomationControlled",
+                "--no-sandbox",
+                "--disable-infobars",
+            ],
+        )
+        should_close_browser = True
+
+    try:
+        context = browser.new_context(
+            user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+            viewport={"width": 1920, "height": 1080},
+            locale="en-US",
+        )
+        page = context.new_page()
+        page.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined});")
+
+        try:
+            page.goto(url, wait_until="networkidle", timeout=30000)
+        except Exception:
+            pass
+
+        extracted_src = None
+        alt_text = ""
+        image_id = ""
+
+        rm_match = re.search(r'rm\d+', url)
+        target_rm = rm_match.group(0) if rm_match else None
+
+        img_elements = page.query_selector_all("img")
+        candidates = []
+        for el in img_elements:
+            src = el.get_attribute("src") or ""
+            data_id = el.get_attribute("data-image-id") or ""
+            alt = el.get_attribute("alt") or ""
+
+            if "media-amazon.com/images/M/" in src:
+                candidates.append({
+                    "src": src,
+                    "alt": alt,
+                    "data_id": data_id,
+                    "is_current": ("curr" in data_id) or (target_rm and target_rm in data_id),
+                })
+
+        if candidates:
+            current = next((c for c in candidates if c["is_current"]), candidates[0])
+            extracted_src = current["src"]
+            alt_text = current["alt"]
+            image_id = current["data_id"].replace("-curr", "").replace("-prev", "").replace("-next", "")
+        else:
+            meta_img = page.query_selector("meta[property='og:image']")
+            if meta_img:
+                extracted_src = meta_img.get_attribute("content")
+            title_el = page.query_selector("title")
+            if title_el:
+                alt_text = title_el.inner_text().replace(" - IMDb", "").strip()
+
+        context.close()
+
+        if not extracted_src:
+            print(f"[!] Could not locate image on page: {url}")
+            return False
+
+        full_url = get_full_res_url(extracted_src)
+
+        name_parts = []
+        if alt_text:
+            name_parts.append(sanitize_filename(alt_text))
+        if image_id and image_id not in alt_text:
+            name_parts.append(image_id)
+        if not name_parts and target_rm:
+            name_parts.append(target_rm)
+
+        fname = "_".join(name_parts) if name_parts else "imdb_still"
+        if not fname.endswith(".jpg"):
+            fname += ".jpg"
+
+        dest_path = os.path.join(output_dir, fname)
+        base, ext = os.path.splitext(dest_path)
+        counter = 1
+        while os.path.exists(dest_path):
+            dest_path = f"{base}_{counter}{ext}"
+            counter += 1
+
+        print(f"[*] Found image: {full_url}")
+        size = download_image(full_url, dest_path)
+        print(f"[✓] Saved ({size / 1024:.1f} KB) -> {dest_path}")
+        return True
+
+    except Exception as e:
+        print(f"[!] Error processing {url}: {e}")
+        return False
+    finally:
+        if should_close_browser:
+            if browser:
+                browser.close()
+            if playwright_instance:
+                playwright_instance.stop()
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Download full-resolution images and stills from IMDb links to ~/pix/stills."
+    )
+    parser.add_argument(
+        "urls",
+        nargs="*",
+        help="One or more IMDb media viewer URLs or direct image URLs.",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        default=DEFAULT_OUTPUT_DIR,
+        help=f"Destination directory (default: {DEFAULT_OUTPUT_DIR})",
+    )
+
+    args = parser.parse_args()
+
+    urls = args.urls
+    if not urls:
+        try:
+            user_input = input("Enter IMDb URL: ").strip()
+            if user_input:
+                urls = [user_input]
+            else:
+                print("No URL provided. Exiting.")
+                sys.exit(0)
+        except (KeyboardInterrupt, EOFError):
+            print("\nAborted.")
+            sys.exit(0)
+
+    # If multiple URLs, reuse the browser instance for speed
+    p = sync_playwright().start()
+    browser = p.chromium.launch(
+        headless=True,
+        args=[
+            "--disable-blink-features=AutomationControlled",
+            "--no-sandbox",
+            "--disable-infobars",
+        ],
+    )
+
+    try:
+        success_count = 0
+        for url in urls:
+            if process_url(url, args.output, browser=browser):
+                success_count += 1
+        print(f"\nDone! Downloaded {success_count}/{len(urls)} image(s) to {args.output}")
+    finally:
+        browser.close()
+        p.stop()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+FLAGS_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/helium-flags.conf"
+FLAGS=()
+
+# Automatically select Wayland or X11 based on live display socket
+if [[ -n "${WAYLAND_DISPLAY:-}" && -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/${WAYLAND_DISPLAY}" ]]; then
+    FLAGS+=("--ozone-platform=wayland")
+else
+    unset WAYLAND_DISPLAY
+    FLAGS+=("--ozone-platform=x11")
+fi
+
+if [[ -f "$FLAGS_FILE" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="$(echo "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+        if [[ -n "$line" && ! "$line" =~ ^# ]]; then
+            FLAGS+=("$line")
+        fi
+    done < "$FLAGS_FILE"
+fi
+
+export LD_LIBRARY_PATH="/opt/helium${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec /opt/helium/helium "${FLAGS[@]}" "$@"

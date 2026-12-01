@@ -1,0 +1,8 @@
+# /etc/portage/package.use/virtualization
+app-emulation/qemu opengl spice usb usbredir virtfs gtk virgl
+app-emulation/libvirt qemu virt-network pcap
+app-emulation/virt-manager gui
+
+# Set QEMU targets to build only for x86_64 to save compile time
+*/* QEMU_SOFTMMU_TARGETS: x86_64
+*/* QEMU_USER_TARGETS: x86_64

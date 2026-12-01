@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Start Audio
+Comment=Launch Pipewire Server
+Exec=/usr/bin/gentoo-pipewire-launcher
+Icon=audio-speakers
+Terminal=false
+Categories=AudioVideo;Audio;

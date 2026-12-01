@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=God of War
+GenericName=PlayStation 2 Game
+Comment=Play God of War on PCSX2
+Exec=/home/dutta/.local/bin/pcsx2 -batch -fullscreen "/home/dutta/games/PS2/God of War/God of War (USA).iso"
+Icon=/home/dutta/.config/PCSX2/covers/God of War (USA).png
+Terminal=false
+Type=Application
+Categories=Game;Emulator;
+StartupWMClass=pcsx2-qt

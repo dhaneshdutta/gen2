@@ -1,0 +1,107 @@
+#!/bin/bash
+# ==============================================================================
+# DWM ON-SCREEN DISPLAY (OSD)
+# Minimal, dark monochromatic HUD for volume, brightness, and media control.
+# Styled to match Dunst notifications and the Noctalia capsule bar.
+# ==============================================================================
+
+send_osd() {
+    local icon="$1"
+    local title="$2"
+    local val="$3"
+    local timeout="${4:-1200}"
+
+    if [ -n "$val" ]; then
+        notify-send -a "OSD" \
+                    -h string:x-dunst-stack-tag:osd \
+                    -h int:value:"$val" \
+                    -t "$timeout" \
+                    "${icon}   ${title}"
+    else
+        notify-send -a "OSD" \
+                    -h string:x-dunst-stack-tag:osd \
+                    -t "$timeout" \
+                    "${icon}   ${title}"
+    fi
+}
+
+show_volume() {
+    local raw=$(wpctl get-volume @DEFAULT_AUDIO_SINK@)
+    local is_muted=$(echo "$raw" | grep -o "MUTED")
+    local val=$(echo "$raw" | awk '{print int($2 * 100 + 0.5)}')
+
+    if [ "$is_muted" = "MUTED" ]; then
+        send_osd "󰖁" "Muted" 0
+    else
+        local icon="󰕾"
+        if [ "$val" -lt 30 ]; then
+            icon="󰕿"
+        elif [ "$val" -lt 70 ]; then
+            icon="󰖀"
+        fi
+        send_osd "$icon" "${val}%" "$val"
+    fi
+}
+
+show_brightness() {
+    local bri=$(brightnessctl -m | awk -F, '{print substr($4, 1, length($4)-1)}')
+    local icon="󰃠"
+    if [ "$bri" -lt 30 ]; then
+        icon="󰃞"
+    elif [ "$bri" -lt 70 ]; then
+        icon="󰃟"
+    fi
+    send_osd "$icon" "${bri}%" "$bri"
+}
+
+case "$1" in
+    vol-up|volume-up)
+        wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+
+        show_volume
+        ;;
+    vol-down|volume-down)
+        wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%-
+        show_volume
+        ;;
+    vol-mute|volume-mute)
+        wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+        show_volume
+        ;;
+    bri-up|brightness-up)
+        brightnessctl set +2%
+        show_brightness
+        ;;
+    bri-down|brightness-down)
+        brightnessctl set 2%-
+        show_brightness
+        ;;
+    play-pause)
+        playerctl play-pause 2>/dev/null
+        status=$(playerctl status 2>/dev/null)
+        if [ "$status" = "Playing" ]; then
+            title=$(playerctl metadata --format '{{title}}' 2>/dev/null | cut -c1-35)
+            send_osd "󰐊" "${title:-Playing}" ""
+        else
+            send_osd "󰏤" "Paused" ""
+        fi
+        ;;
+    next)
+        playerctl next 2>/dev/null
+        title=$(playerctl metadata --format '{{title}}' 2>/dev/null | cut -c1-35)
+        send_osd "󰒭" "${title:-Next Track}" ""
+        ;;
+    prev)
+        playerctl previous 2>/dev/null
+        title=$(playerctl metadata --format '{{title}}' 2>/dev/null | cut -c1-35)
+        send_osd "󰒮" "${title:-Prev Track}" ""
+        ;;
+    show-vol)
+        show_volume
+        ;;
+    show-bri)
+        show_brightness
+        ;;
+    *)
+        echo "Usage: osd [vol-up|vol-down|vol-mute|bri-up|bri-down|play-pause|next|prev]"
+        ;;
+esac

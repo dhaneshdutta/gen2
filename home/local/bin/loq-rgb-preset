@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+
+# Lenovo LOQ RGB Keyboard Preset Manager
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/loq-rgb"
+STATE_FILE="$STATE_DIR/current_preset"
+LOQ_RGB="${HOME}/.local/bin/loq-rgb"
+
+mkdir -p "$STATE_DIR"
+
+notify() {
+    local title="$1"
+    local desc="$2"
+    notify-send -a "Lenovo LOQ" \
+                -h string:x-canonical-private-synchronous:loq_rgb \
+                -u low \
+                -t 2000 \
+                "Keyboard RGB: $title" "$desc" 2>/dev/null || true
+}
+
+apply_preset() {
+    local preset="$1"
+    case "$preset" in
+        wallpaper)
+            "${HOME}/.local/bin/loq-rgb-wallpaper"
+            ;;
+        slytherin)
+            # Exact Slytherin Palette:
+            # Zone 1: #1A472A (Deep Green)
+            # Zone 2: #2A623D (Emerald Green)
+            # Zone 3: #AAAAAA (Silver)
+            # Zone 4: #5D5D5D (Slate Pewter)
+            "$LOQ_RGB" -m static -b high -1 '#1a472a' -2 '#2a623d' -3 '#aaaaaa' -4 '#5d5d5d'
+            notify "Slytherin House" "Applied #1A472A, #2A623D, #AAAAAA, #5D5D5D"
+            echo "slytherin" > "$STATE_FILE"
+            ;;
+        slytherin-alt)
+            # Alternating Green & Silver
+            "$LOQ_RGB" -m static -b high -1 '#2a623d' -2 '#aaaaaa' -3 '#1a472a' -4 '#aaaaaa'
+            notify "Slytherin (Alternating)" "Applied #2A623D & #AAAAAA"
+            echo "slytherin-alt" > "$STATE_FILE"
+            ;;
+        tokyo)
+            "$LOQ_RGB" -m static -b high -1 '#7aa2f7' -2 '#bb9af7' -3 '#7dcfff' -4 '#7aa2f7'
+            notify "Tokyo Night" "Applied Tokyo Night palette (Noctalia theme)"
+            echo "tokyo" > "$STATE_FILE"
+            ;;
+        cyberpunk)
+            "$LOQ_RGB" -m static -b high -1 '#ff007f' -2 '#9b00ff' -3 '#5200ff' -4 '#00e5ff'
+            notify "Cyberpunk Neon" "Applied Neon Pink -> Violet -> Cyan gradient"
+            echo "cyberpunk" > "$STATE_FILE"
+            ;;
+        ice)
+            "$LOQ_RGB" -m static -b high -1 '#00ffff' -2 '#00bfff' -3 '#1e90ff' -4 '#0000ff'
+            notify "Ice Cyan" "Applied Cyan & Glacier Blue gradient"
+            echo "ice" > "$STATE_FILE"
+            ;;
+        matrix)
+            "$LOQ_RGB" -m static -b high -1 '#00ff44' -2 '#00cc33' -3 '#009922' -4 '#006611'
+            notify "Matrix Green" "Applied Terminal Green gradient"
+            echo "matrix" > "$STATE_FILE"
+            ;;
+        sunset)
+            "$LOQ_RGB" -m static -b high -1 '#ff3b00' -2 '#ff7700' -3 '#ffaa00' -4 '#ffd000'
+            notify "Sunset Amber" "Applied Warm Sunset Amber & Orange"
+            echo "sunset" > "$STATE_FILE"
+            ;;
+        white)
+            "$LOQ_RGB" -m static -b high -1 '#ffffff' -2 '#ffffff' -3 '#ffffff' -4 '#ffffff'
+            notify "Clean White" "Applied pure white 4-zone lighting"
+            echo "white" > "$STATE_FILE"
+            ;;
+        red)
+            "$LOQ_RGB" -m static -b high -1 '#ff0022' -2 '#ff0022' -3 '#ff0022' -4 '#ff0022'
+            notify "Racing Red" "Applied Performance Red lighting"
+            echo "red" > "$STATE_FILE"
+            ;;
+        purple)
+            "$LOQ_RGB" -m static -b high -1 '#9b00ff' -2 '#9b00ff' -3 '#9b00ff' -4 '#9b00ff'
+            notify "Deep Purple" "Applied Royal Purple lighting"
+            echo "purple" > "$STATE_FILE"
+            ;;
+        wave)
+            "$LOQ_RGB" -m wave -s 2 -b high
+            notify "Rainbow Wave" "Activated animated rainbow wave"
+            echo "wave" > "$STATE_FILE"
+            ;;
+        breath)
+            "$LOQ_RGB" -m breath -s 1 -b high -1 '#1a472a' -2 '#2a623d' -3 '#aaaaaa' -4 '#5d5d5d'
+            notify "Slytherin Breath" "Activated gentle pulsing Slytherin gradient"
+            echo "breath" > "$STATE_FILE"
+            ;;
+        off)
+            "$LOQ_RGB" -m static -b low -1 '#000000' -2 '#000000' -3 '#000000' -4 '#000000'
+            notify "Stealth (Off)" "Keyboard backlighting turned off"
+            echo "off" > "$STATE_FILE"
+            ;;
+        cycle)
+            cycle_preset
+            ;;
+        *)
+            echo "Usage: $0 {wallpaper|slytherin|slytherin-alt|tokyo|cyberpunk|ice|matrix|sunset|white|red|purple|wave|breath|off|cycle}"
+            exit 1
+            ;;
+    esac
+}
+
+cycle_preset() {
+    local PRESETS=("wallpaper" "slytherin" "slytherin-alt" "tokyo" "cyberpunk" "ice" "matrix" "sunset" "white" "red" "purple" "wave" "breath" "off")
+    local current="wallpaper"
+    [[ -f "$STATE_FILE" ]] && current=$(cat "$STATE_FILE")
+
+    local next_index=0
+    for i in "${!PRESETS[@]}"; do
+        if [[ "${PRESETS[$i]}" == "$current" ]]; then
+            next_index=$(( (i + 1) % ${#PRESETS[@]} ))
+            break
+        fi
+    done
+
+    apply_preset "${PRESETS[$next_index]}"
+}
+
+apply_preset "$1"

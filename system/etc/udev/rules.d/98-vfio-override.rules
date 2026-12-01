@@ -1,0 +1,6 @@
+IMPORT{cmdline}="vfio_passthrough"
+IMPORT{cmdline}="passthrough"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{device}=="0x28e0", ENV{vfio_passthrough}=="1", ATTR{driver_override}="vfio-pci"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{device}=="0x28e0", ENV{passthrough}=="1", ATTR{driver_override}="vfio-pci"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{device}=="0x22be", ENV{vfio_passthrough}=="1", ATTR{driver_override}="vfio-pci"
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{device}=="0x22be", ENV{passthrough}=="1", ATTR{driver_override}="vfio-pci"

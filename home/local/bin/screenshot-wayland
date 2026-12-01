@@ -1,0 +1,50 @@
+#!/bin/bash
+
+# Configuration
+SAVE_DIR="$HOME/pix/sshots"
+TIMESTAMP="$(date +'%Y-%m-%d-%H%M%S')"
+FILENAME="screenshot_${TIMESTAMP}.png"
+FILEPATH="${SAVE_DIR}/${FILENAME}"
+
+# Ensure the save directory exists
+if [ ! -d "$SAVE_DIR" ]; then
+    mkdir -p "$SAVE_DIR"
+fi
+
+# Function to handle notification and clipboard
+post_capture() {
+    # Check if the file was actually created (grim might fail if selection is cancelled)
+    if [ -f "$FILEPATH" ]; then
+        # Copy to clipboard (requires wl-clipboard)
+        if command -v wl-copy > /dev/null; then
+            wl-copy < "$FILEPATH"
+        fi
+
+        # Send notification (requires libnotify)
+        if command -v notify-send > /dev/null; then
+            notify-send "Screenshot Saved" "Saved to ${FILEPATH}" -i "$FILEPATH"
+        fi
+        
+        echo "Screenshot saved to $FILEPATH"
+    else
+        echo "Screenshot cancelled or failed."
+    fi
+}
+
+# Logic based on input argument
+if [ "$1" == "region" ]; then
+    # Get selection from slurp
+    SELECTION=$(slurp)
+    
+    # Only run grim if slurp gave us a selection (user didn't press Esc)
+    if [ -n "$SELECTION" ]; then
+        grim -c -g "$SELECTION" "$FILEPATH"
+        post_capture
+    else
+        echo "Region selection cancelled."
+    fi
+else
+    # Full screen capture
+    grim -c "$FILEPATH"
+    post_capture
+fi

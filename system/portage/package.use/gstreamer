@@ -1,0 +1,7 @@
+# Enable broad codec support (ffmpeg, mp3, aac, x264, etc.)
+media-plugins/gst-plugins-meta ffmpeg aac x264 mp3 dts a52 vpx mpeg http
+
+# Enable system integration (Pipewire uses the PulseAudio protocol)
+media-plugins/gst-plugins-meta pulseaudio alsa v4l
+
+media-plugins/gst-plugins-meta qt6 gtk

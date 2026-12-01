@@ -1,0 +1,2 @@
+# dev-util/mesa_clc currently supports up to LLVM 22 and requires =llvm-runtimes/libclc-22*
+>=llvm-runtimes/libclc-23

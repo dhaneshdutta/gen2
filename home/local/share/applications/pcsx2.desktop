@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Terminal=false
+Type=Application
+Name=PCSX2
+StartupWMClass=pcsx2-qt
+GenericName=PlayStation 2 Emulator
+Comment=Sony PlayStation 2 emulator
+Exec=/home/dutta/.local/bin/pcsx2 %f
+Icon=/home/dutta/.apps/pcsx2/PCSX2.png
+Keywords=game;emulator;ps2;
+Categories=Game;Emulator;
