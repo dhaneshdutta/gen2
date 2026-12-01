@@ -1,28 +1,29 @@
 # gen2
 
-Reproducible Gentoo Linux + Hyprland workstation configuration for a Lenovo LOQ (13th Gen Intel Core i7-13650HX + NVIDIA RTX 4060 Laptop GPU).
+my gentoo + hyprland + dshell + vfio win11 vm setup (lenovo loq, i7-13650hx + rtx 4060).
 
-## System Overview
-* **Distro / Init:** Gentoo Linux (`~amd64`, OpenRC, `default/linux/amd64/23.0/desktop/gnome` profile)
-* **Kernel:** `7.2.11-cachyos` (with `7.2.11-gentoo-dist` fallback)
-* **Boot Modes (`system/etc/grub.d/40_custom`):**
-  1. **Normal Mode:** Intel UHD primary + RTX 4060 (`NVreg_DynamicPowerManagement=0x02` D3cold, `prime-run` offload)
-  2. **VFIO Passthrough Mode:** Binds RTX 4060 (`10de:28e0,10de:22be`) to `vfio-pci` at boot for Windows 11 Gaming VM (`libvirt`/`QEMU`) while Hyprland runs purely on Intel iGPU
-* **Desktop:** Hyprland (modular Lua config in `home/config/hypr/`) + `dshell` / Quickshell + `qt6ct` + custom rounded GTK 3/4 CSS
-* **Tuning:** `zram-init` (8G `zstd` swap), `earlyoom`, `gamemode`, BBRv3 + CAKE qdisc + NVMe dirty-page tuning (`99-desktop.conf`), PipeWire RT limits, clean `portals.conf` (`hyprland;gtk`)
+copy the `system/` (`/etc` and portage) stuff at your own risk, especially `fstab` and grub entries since uuids and pci ids are hardware specific.
 
-## Repository Layout
-* `system/portage/` — `make.conf`, `world`, `package.*`, `repos.conf/`, `profile.txt`, `repositories.txt`
-* `system/etc/` — `fstab`, `grub`, `40_custom`, `modprobe.d/`, `udev/rules.d/`, `sysctl.d/`, `security/limits.d/`, `conf.d/`, `env.d/`, `openrc-services.txt`
-* `home/` — Sanitized user dotfiles, Hyprland Lua config, `dshell`/Quickshell, GTK/Qt themes, Win11 VFIO scripts/XMLs, custom `~/.local/bin` scripts, and `.desktop` overrides
+## what's in here
 
-## Usage
-* **Update repo from live system:**
-  ```bash
-  ./sync.sh
-  ```
-* **Restore onto a fresh Gentoo install:**
-  ```bash
-  ./bootstrap.sh
-  ```
-*(Note: Secrets live in `~/.config/secrets.env` and are excluded from git; see `home/config/shell/secrets.env.example`.)*
+- `system/portage/` - `make.conf`, `world`, `package.*`, `repos.conf`
+- `system/etc/` - `fstab`, grub + vfio boot entries, `modprobe.d`, `udev`, `sysctl.d`, `conf.d`, openrc service list
+- `home/` - hyprland lua config, `dshell`, quickshell, gtk/qt themes, shell configs, win11 vm xmls/scripts, and custom scripts
+
+## usage
+
+clone and restore:
+
+```bash
+git clone https://github.com/dhaneshdutta/gen2 ~/dev/git/gen2
+cd ~/dev/git/gen2
+./bootstrap.sh
+```
+
+to sync live changes from your system back into the repo:
+
+```bash
+./sync.sh
+```
+
+put any private keys in `~/.config/secrets.env` (see `home/config/shell/secrets.env.example`).
